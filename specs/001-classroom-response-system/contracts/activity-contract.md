@@ -56,6 +56,16 @@ There is exactly one current activity. There is no invite code or student group 
 - Only the selected question changes.
 - All questions start Closed.
 - Every committed question-state change is synchronized to users.
+- F-21: `PUT /api/activities/questions/:questionNumber/countdown` selects
+  `Unlimited`, `30`, `60`, `120`, `180`, or `Custom` seconds for that question; `Custom`
+  input includes `customSeconds` from 1 through 3600. The route is teacher-only; the teacher
+  sets the value before opening the question.
+- On opening, the server records `Question.openedAtNs`; timed questions also receive
+  `Question.deadlineAtNs`. Timer state is server-authoritative and synchronized to teacher and
+  student views. `Unlimited` has no deadline.
+- Expiry closes only that question and runs the existing stop-receipt, queue-drain and winner
+  confirmation path; it does not settle the activity. Manual close cancels the timer, reopening
+  starts the full duration, and reconnect uses server timestamps to restore remaining time.
 
 ## Submit
 
@@ -110,9 +120,41 @@ Socket.IO stage and result events:
 | Server → Teacher | `teacher:ranking` | aggregated rank rows at 300 ms intervals |
 | Server → Client | `settlement:available` | confirmed winners and own-group status |
 | Server → Requester | `operation:error` | explicit reason |
+| Server → Client | `question:countdown-changed` | questionNumber, countdown mode, `Question.openedAtNs`, `Question.deadlineAtNs` |
+| Server → Teacher | `teacher:scoreboard` | derived group scores from confirmed winners |
 
 Reconnect returns server-restored activity stage, question states and the caller's
-submitted answer/lock state.
+submitted answer/lock state. Each question state includes its countdown mode,
+`Question.openedAtNs` and `Question.deadlineAtNs` so the client can restore remaining time.
+
+## Approved Optional Contracts
+
+### Draft Preservation (F-28)
+
+- The client retains the current student's unsent `AnswerDraft` when processing updates caused
+  by another student's submission.
+- No other student's answer or identity is added to student-facing events.
+- Draft state exists only in the current student page; it is not persisted on the server or in
+  `localStorage`. Reloads and cross-device use do not preserve it.
+
+### CSV Export (F-25)
+
+- `GET /api/activities/export.csv` is available only after settlement and requires teacher
+  authentication.
+- The CSV has one row per saved answer, sorted by question number and then sequence. It uses
+  UTF-8 with BOM, comma delimiters, and standard CSV quoting. Column names and order are exactly:
+  `題號`, `流水號`, `收件時間（毫秒）`, `學號`, `組別`, `答案`, `延遲`, `判定時間`,
+  `順位`, `是否第一名／駁回`.
+- Times are milliseconds elapsed since the question opened; delay is `0`. The final column is
+  `第一名` or `否` only; no `駁回` value or F-24 teacher-review behavior is included.
+- In the CSV output only, prefix answer values beginning with `=`, `+`, `-`, or `@` with a
+  single quote to prevent spreadsheet formula interpretation.
+
+### Group Scoreboard (F-22)
+
+- `teacher:scoreboard` contains derived group scores calculated only from confirmed winners.
+- Each confirmed first place adds one point; only teachers receive the scoreboard. Update when
+  a first place is confirmed, and assign equal rank to tied groups.
 
 ## Teacher Settlement
 

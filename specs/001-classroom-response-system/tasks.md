@@ -146,16 +146,40 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 - [X] T065 Add manual demo/test recording in `docs/manual-test-record.md`, covering F-01/F-04/F-05 import and login, F-02/F-03/F-16 reconnect, F-13/F-14 live rank, F-15 settlement and F-17 write-back.
 - [X] T066 Run quickstart scenarios and document pass/fail evidence for F-01–F-19 in `specs/001-classroom-response-system/quickstart.md` and `docs/manual-test-record.md`.
 
-## Phase 11: Optional — Do Not Implement Without Approval
+## Phase 11: Approved Additional Features
 
-- [ ] T067 OPTIONAL [F-25] Define CSV export acceptance only; if implemented later, use exact function-table columns and allow export only after settlement. Do not create implementation code yet.
-- [ ] T068 OPTIONAL [F-28] Define draft-preservation requirements and interaction behavior; no implementation or default assumption yet.
-- [ ] T069 OPTIONAL [F-21] Define countdown mode options and server-time behavior; no implementation or default assumption yet.
-- [ ] T070 OPTIONAL [F-20] Define question-set import/submission/write-back acceptance and data shape; keep `題組範本尚未支援` unless explicitly approved.
-- [ ] T071 OPTIONAL [F-22] Define scoreboard requirements and confirmed-first-only scoring; no implementation assumptions.
-- [ ] T072 OPTIONAL [F-23] Define fairness-delay settings and tie/settlement behavior; no implementation assumptions.
-- [ ] T073 OPTIONAL [F-24] Define teacher rejection/replacement and reversal workflows; no implementation assumptions.
-- [ ] T074 OPTIONAL [F-26] Define per-question reveal control and hidden-state behavior; no implementation assumptions.
+F-28, F-25, F-21 and F-22 are approved. Implementation tasks below are gated on confirmation
+of the confirmed A1–A5 decisions in `spec.md` and completion of the diagram gate; do not
+implement features outside their confirmed scope.
+
+- [X] T067 [P] [F-28, F-25, F-21, F-22] Update `diagrams/class.puml`, `diagrams/component.puml`, and `diagrams/sequence.puml` and regenerate their PNGs. Show Question countdown fields and synchronized countdown behavior, CSV export flow and confirmed formatting, teacher-only GroupScore data, and AnswerDraft existing only in student frontend page state; keep F-20/F-23/F-24/F-26 excluded. This gate must finish before implementation tasks.
+
+### F-28 — Preserve Unsent Draft
+
+- [ ] T068 [P] [F-28] Add a student UI test proving another student's submission update does not clear the current student's `data-model.md` `AnswerDraft.studentId`, `AnswerDraft.questionNumber`, or `AnswerDraft.answerText` in `apps/web/src/student/AnswerForm.test.tsx`.
+- [ ] T069 [F-28] Preserve `data-model.md` `AnswerDraft.answerText` across realtime updates caused by another student's submission in `apps/web/src/student/AnswerForm.tsx`; retain only in the open page and do not persist across reloads or devices.
+
+### F-25 — CSV Export
+
+- [ ] T070 [P] [F-25] Add export contract tests proving settled-only access and exact `data-model.md` `CsvExportRow` field order with one row per exported answer in `apps/server/test/exports/csv-export.test.ts`.
+- [ ] T071 [F-25] Implement the teacher-authorized settled-only `GET /api/activities/export.csv` and a teacher download control using `data-model.md` `CsvExportRow`, exact function-table columns, confirmed A2/A3 formatting, ordering and formula-safety rules in `apps/server/src/exports/csv-export-route.ts`, `apps/server/src/exports/csv-export-service.ts`, and `apps/web/src/teacher/CsvExport.tsx`.
+
+### F-21 — Per-Question Countdown
+
+- [ ] T072 [P] [F-21] Add tests for `data-model.md` `Question.countdownMode`, `Question.customSeconds`, `Question.openedAtNs`, `Question.deadlineAtNs`, and `Question.state`, verifying refresh restoration and server-time expiry closes only the selected question and drains its queue without settling the activity in `apps/server/test/questions/countdown.test.ts`.
+- [ ] T073 [F-21] Implement server-authoritative independent countdowns for `data-model.md` `Question.countdownMode`, `Question.customSeconds`, `Question.openedAtNs`, `Question.deadlineAtNs`, and `Question.state`, broadcasting timer state, rendering countdowns in teacher/student question views, restoring remaining time after refresh, and using the existing stop-receipt/queue-drain path in `apps/server/src/questions/countdown-service.ts`, `apps/server/src/realtime/activity-events.ts`, `apps/web/src/teacher/`, and `apps/web/src/student/`.
+
+### F-22 — Group Scoreboard
+
+- [ ] T074 [P] [F-22] Add tests proving `data-model.md` `GroupScore.score` counts only `Submission.confirmedWinner` entries, aggregates by `GroupScore.groupName`, and counts each current `Question.questionNumber` scoring unit once in `apps/server/test/activity/group-scoreboard.test.ts`.
+- [ ] T075 [F-22] Implement the derived `data-model.md` `GroupScore.groupName`, `GroupScore.score`, and tied-rank projection, teacher-only scoreboard update and display from confirmed winners only in `apps/server/src/activity/group-scoreboard-service.ts`, `apps/server/src/realtime/scoreboard-events.ts`, and `apps/web/src/teacher/GroupScoreboard.tsx`; do not implement F-20.
+
+## Phase 12: Unapproved Optional Features — Do Not Implement
+
+- [ ] T076 OPTIONAL [F-20] Define question-set import/submission/write-back acceptance and data shape; keep `題組範本尚未支援` unless explicitly approved.
+- [ ] T077 OPTIONAL [F-23] Define fairness-delay settings and tie/settlement behavior; no implementation assumptions.
+- [ ] T078 OPTIONAL [F-24] Define teacher rejection/replacement and reversal workflows; no implementation assumptions.
+- [ ] T079 OPTIONAL [F-26] Define per-question reveal control and hidden-state behavior; no implementation assumptions.
 
 ## Dependencies
 
@@ -167,7 +191,14 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 - US5 depends on US3 queue drain and US4 aggregator.
 - US6 depends on US5 settlement and T013 Google client.
 - US7 depends on US3 receive/queue plus test server/database from T008/T010.
-- Polish depends on US1–US7; optional tasks remain independent and explicitly unapproved.
+- Polish depends on US1–US7. Approved optional tasks have the feature-specific dependencies
+  below; unapproved T076–T079 remain blocked.
+- T067 must complete before T069, T071, T073 and T075.
+- T068 depends on T027 and T040; T069 depends on T067 and T068.
+- T070 depends on T015, T037 and T052; T071 depends on T021, T067 and T070.
+- T072 depends on T020, T022 and T041; T073 depends on T021, T027, T067 and T072.
+- T074 depends on T038 and T052; T075 depends on T021, T067 and T074.
+- T076–T079 remain blocked until their respective F-20/F-23/F-24/F-26 features are approved.
 
 ## Parallel Opportunities
 
@@ -177,6 +208,8 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 - Within US3, T029, T035 and T039 can be authored in parallel.
 - T042 and T047 can be authored independently for US4 and US5 after foundation.
 - T053 and T060 can be started in parallel in US6 and US7.
+- T068, T070, T072 and T074 can be authored independently after their listed core dependencies;
+  each feature implementation follows its own test task and the T067 diagram gate.
 
 ## Implementation Strategy
 
@@ -186,4 +219,5 @@ Complete Setup and Foundational, then US1→US2→US3; this yields teacher impor
 
 ### Optional
 
-Do not schedule Optional tasks until core stories pass and the corresponding requirements are explicitly confirmed.
+After core stories pass and T067 is complete, implement approved F-28, F-25, F-21 and F-22
+in dependency order. A1–A5 are confirmed; do not implement unapproved F-20, F-23, F-24 or F-26.

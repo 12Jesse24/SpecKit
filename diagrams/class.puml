@@ -27,6 +27,10 @@ class Question {
   +questionNumber: Number
   +prompt: String?
   +state: Closed|Open
+  +countdownMode: Unlimited|30|60|120|180|Custom
+  +customSeconds: Integer?
+  +openedAtNs: Integer?
+  +deadlineAtNs: Integer?
 }
 
 class AnswerLocation {
@@ -59,10 +63,29 @@ class SubmissionQueue {
   +status: Pending|Processing|Done
 }
 
-class Settlement {
-  +activityId: Identifier
-  +settledAt: DateTime
-  +settledBy: Identifier
+class AnswerDraft {
+  +studentId: String
+  +questionNumber: Number
+  +answerText: String
+}
+
+class GroupScore {
+  +groupName: String
+  +score: Integer
+  +rank: Integer
+}
+
+class CsvExportRow {
+  +questionNumber: Number
+  +sequence: Integer
+  +receivedAtMilliseconds: Number
+  +studentId: String
+  +groupName: String
+  +answer: String
+  +delay: Integer
+  +judgedAtMilliseconds: Number
+  +rank: Number
+  +firstPlaceStatus: 第一名|否
 }
 
 class WriteBackJob {
@@ -75,7 +98,7 @@ class WriteBackJob {
 class GuidedNotes {
   +id: Identifier
   +spreadsheetId: String
-  +templateType: SingleQuestion|QuestionSet
+  +templateType: SingleQuestion
   +importStatus: ImportStatus
 }
 
@@ -87,8 +110,10 @@ Question "1" -- "1..*" AnswerLocation : has cells
 Question "1" -- "0..*" Submission : receives
 Student "1" -- "0..*" Submission : submits
 Activity "1" *-- "0..*" SubmissionQueue : queues
-Activity "1" *-- "0..1" Settlement : settles
 Activity "1" *-- "0..*" WriteBackJob : write jobs
+Student ..> AnswerDraft : page state only
+Submission ..> GroupScore : confirmed winners derive score
+Submission ..> CsvExportRow : exported after settlement
 
 note right of Activity
 Only one current activity.
@@ -105,6 +130,13 @@ Equal time sorts by smaller sequence.
 No SQLite commit order decides winner.
 end note
 
+note right of Question
+Teacher sets countdown before opening.
+openedAtNs is server monotonic time and
+the CSV elapsed-time origin.
+Unlimited has no deadlineAtNs.
+end note
+
 note right of Student
 studentId and groupName are
 trimmed and uppercased.
@@ -116,12 +148,32 @@ note bottom of AnswerLocation
 Scan 「題號」 / 「作答」 across worksheets.
 No fixed sheet name or cell coordinate.
 Merged writes use top-left and RAW.
-Question-set support remains optional.
+Question-set support is unapproved.
 end note
 
 note bottom of SubmissionQueue
 Capture receipt time and sequence before await.
 One worker consumes in sequence order.
 Duplicate (studentId, questionNumber) ignored.
+end note
+
+note bottom of AnswerDraft
+Frontend page state only.
+Realtime updates must not overwrite it.
+No localStorage, reload, or cross-device persistence.
+end note
+
+note bottom of CsvExportRow
+UTF-8 BOM; standard CSV quoting.
+Sort by questionNumber, then sequence.
+Times are milliseconds since question opened; delay = 0.
+Prefix answer =, +, -, or @ with a single quote.
+Final value is 第一名 or 否.
+end note
+
+note right of GroupScore
+Each confirmed first place adds one point.
+Tied scores share the same rank.
+Teacher-only view.
 end note
 @enduml

@@ -46,21 +46,38 @@
   流水號驗證排序正確。
 - F-19 憑證與環境檔不得進 Git。
 
-### Optional Scope (F-20 to F-28)
+### Approved Additional Features
 
-- F-20 題組；本核心不支援題組匯入。
-- F-21 倒數計時。
-- F-22 組別計分板。
-- F-23公平搶答延遲。
-- F-24教師審核與遞補。
-- F-25 CSV匯出；細節維持未確認。若未來實作，欄位依功能表原文為：
-  題號、流水號、收件時間（毫秒）、學號、組別、答案、延遲、判定時間、順位、
-  是否第一名／駁回；只可在結算後匯出。
-- F-26逐題揭曉。
-- F-27開始新活動；由唯一目前活動與匯入確認清除規則滿足。
-- F-28保留草稿。
-- F-20 至 F-26 的細節維持「未確認、不預設」；不得自行假設或提前實作。
-- F-27 由目前活動重建規則滿足；F-28 的保留草稿細節仍未確認。
+The following features and decisions A1–A5 are confirmed.
+
+- **F-28 — Preserve draft (A1)**: Keep the student's unsent answer in the currently open page.
+  Other students' submissions and server-pushed updates must not clear or overwrite it.
+  Reloads, cross-device persistence, and `localStorage` are not used.
+- **F-25 — CSV export (A2–A3)**: After settlement, an authenticated teacher downloads one row
+  per saved answer, with function-table columns in exact order: 題號、流水號、
+  收件時間（毫秒）、學號、組別、答案、延遲、判定時間、順位、是否第一名／駁回.
+  Export is UTF-8 with BOM, comma-delimited, with standard CSV quoting. Prefix answers
+  beginning with `=`, `+`, `-`, or `@` with a single quote in the CSV output. Times are
+  milliseconds elapsed since that question opened; delay is always 0. The final column is
+  `第一名` or `否`; it never outputs `駁回`. Sort rows by question number, then sequence.
+- **F-21 — Countdown (A4)**: Each question supports unlimited, 30, 60, 120, 180, or custom
+  seconds. Custom seconds are integers from 1 to 3600. The teacher sets the value before
+  opening; opening starts a server-timed countdown synchronized to teacher and student views.
+  Expiry closes the question but does not settle the activity. Manual close cancels the timer;
+  reopening starts the full duration again. Refreshing during a countdown restores the
+  correct remaining time.
+- **F-22 — Group scoreboard (A5)**: Each confirmed first place gives that group one point.
+  Only confirmed first places count. The scoreboard is teacher-only and updates when a first
+  place is confirmed. Tied groups share the same rank.
+
+### Unapproved Additional Features
+
+- **F-20** Question-set import/submission/write-back.
+- **F-23** Fairness delay.
+- **F-24** Teacher review/replacement.
+- **F-26** Per-question reveal control.
+- **F-27** Starting a new activity is already covered by the current-activity replacement and
+  confirmation flow.
 
 ## Guided Notes Table Format
 
@@ -109,6 +126,19 @@
 - **FR-017/F-19**: `.env`、`credentials.json`、service-account 金鑰不得進 Git。
 - **FR-018**: 只有結算後學生可查詢第一名與自己的組別是否搶到。
 - **FR-019**: 匯入、收件、佇列、結算、寫回失敗都回傳明確原因，不成功形態隱藏失敗。
+- **FR-020/F-28**: 目前頁面的未送出答案不得被他人提交或伺服器推送更新清除或覆蓋；
+  不使用 `localStorage`，重新整理及跨裝置不保留。
+- **FR-021/F-25**: 教師登入且活動已結算後可下載 CSV；每筆已保存回答一列，欄位依功能表
+  原文及順序：
+  題號、流水號、收件時間（毫秒）、學號、組別、答案、延遲、判定時間、順位、
+  是否第一名／駁回。使用 UTF-8 BOM、逗號分隔及標準引號跳脫；答案以 `=`, `+`, `-`,
+  `@` 開頭時，僅在 CSV 輸出值前加單引號。時間為該題開啟起算的毫秒數，延遲固定為 0；
+  最後欄只輸出「第一名」或「否」。依題號、流水號排序。
+- **FR-022/F-21**: 每題可選不限時、30、60、120、180 或 1–3600 的自訂整數秒數；
+  老師開題前設定，開題時以伺服器時間開始，教師與學生畫面同步；到時只關閉該題、不自動
+  結算活動。手動關題取消倒數，重開重新計時，重整後顯示正確剩餘時間。
+- **FR-023/F-22**: 每個已確定的第一名為該組加 1 分；只計確定第一名，確定後更新教師專用
+  計分板，同分組別並列同名次。
 
 ## User Scenarios & Testing
 
@@ -142,6 +172,32 @@
 4. 結算後老師觸發寫回；批次使用 RAW；最多執行 3 次總嘗試，三次失敗後
    WriteBackJob.status 為 Failed；畫面顯示狀態。
 
+### US8 — 保留未送出的答案草稿（F-28）
+
+1. 學生在答案欄輸入但尚未送出。
+2. 其他學生送出答案。
+3. 確認目前頁面的未送出內容不被清除或覆蓋；重新整理及跨裝置不保留，也不使用
+   `localStorage`。
+
+### US9 — 結算後匯出回答 CSV（F-25）
+
+1. 已登入教師在活動結算後下載 CSV。
+2. 確認 UTF-8 BOM、逗號分隔、標準引號跳脫及欄位原文與順序。
+3. 確認公式前綴答案加單引號；每筆已保存回答一列，延遲為 0，依題號及流水號排序，
+   最後欄只出現「第一名」或「否」。
+
+### US10 — 逐題倒數計時（F-21）
+
+1. 教師為個別題目設定不限時、30、60、120、180 或 1–3600 秒自訂時間，再開題。
+2. 確認教師與學生畫面依伺服器時間同步倒數；到時只自動關題，不自動結算活動。
+3. 確認手動關題取消倒數、重新開題從完整時間重新計時，重整後倒數仍正確。
+
+### US11 — 組別計分板（F-22）
+
+1. 確認每個已確定第一名為該組加 1 分，未確定第一名不計分。
+2. 確認第一名確定後更新教師專用計分板，同分組別並列同名次。
+3. F-20 題組支援維持未核准。
+
 ## Success Criteria
 
 - **SC-001**: 教師未登入不得執行任何教師操作；學生無邀請碼流程。
@@ -154,13 +210,28 @@
 - **SC-006**: 結算後學生可看到每題第一名及自己組別是否搶到。
 - **SC-007**: 寫回只使用掃描位置；合併格寫左上角，使用 RAW，失敗可重試。
 - **SC-008**: `.env`、`credentials.json`、service account 金鑰未被 Git 追蹤。
+- **SC-009/F-28**: 其他學生送出答案後，目前學生未送出的答案內容仍保留。
+- **SC-010/F-25**: 結算後匯出的 CSV 每筆回答一列，欄位名稱與順序完全符合功能表。
+- **SC-011/F-21**: 每題獨立採用所選伺服器端倒數；期限到達時該題自動關閉。
+- **SC-012/F-22**: 計分板只計算已確定的第一名，並按組別彙整；題組計一題。
 
-## Assumptions
+## Assumptions and Confirmed Decisions
 
-- 核心先支援單題範本；F-20 至 F-26 的細節維持未確認、不預設，不納入核心任務。
+- 核心先支援單題範本；F-20 題組功能仍未核准，即使 F-22 的計分定義提及題組。
 - 壓力測試使用獨立埠 `STRESS_TEST_PORT=3101` 與獨立資料庫
   `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite`；不得清除或修改正式開發資料。
 - 核心延遲為 0；判定時間等於收件時間。
 - 時間只顯示到毫秒，不採用學生端時間。
 - 結算完成前不向學生揭示任何答案排名。
 - 匯入時由老師確認清除既有目前活動資料。
+- **已確認 A1（F-28）**：草稿只在目前頁面開啟期間保留；他人提交及伺服器推送更新不得
+  清除或覆蓋。重新整理及跨裝置不保留，不使用 `localStorage`。
+- **已確認 A2–A3（F-25）**：結算後由已登入教師下載。CSV 使用 UTF-8 with BOM、逗號分隔、
+  標準引號跳脫；答案以 `=`, `+`, `-`, `@` 開頭時，CSV 輸出值前加單引號。每筆已保存
+  回答一列，依題號、流水號排序。收件時間與判定時間是該題開啟起算的毫秒數，延遲固定
+  為 0；最後欄只輸出「第一名」或「否」。
+- **已確認 A4（F-21）**：選項為不限時、30、60、120、180 秒及 1–3600 的自訂整數秒數。
+  老師開題前設定，開題時以伺服器時間開始，教師與學生畫面同步；時間到只自動關題、不
+  自動結算；手動關題取消倒數，重開重新計時，重整後倒數仍正確。
+- **已確認 A5（F-22）**：每個確定的第一名為該組加 1 分；計分板僅教師可見，第一名確定
+  後更新，同分組別並列同名次。

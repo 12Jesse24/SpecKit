@@ -44,12 +44,17 @@ API -> DB: Reuse student or reconnect submission state
 API --> SUI: stage, question states, own locked answers
 
 == Open and receive submissions ==
+Teacher -> TUI: Set countdown mode before opening
+TUI -> API: PUT question countdown config
+API -> DB: Save mode and custom seconds
 Teacher -> TUI: Open question Q1
 TUI -> API: PUT question state Open
-API -> DB: Persist Open
+API -> DB: Persist Open and Question.openedAtNs
+API -> API: Set deadlineAtNs or leave absent for Unlimited
 DB --> API: committed
-API -> Socket: activity and question stage
-Socket --> SUI: Q1 Open
+API -> Socket: question state and countdown state
+Socket --> TUI: Q1 Open and synchronized countdown
+Socket --> SUI: Q1 Open and synchronized countdown
 
 par Receive S1
   S1 -> SUI: Submit answer
@@ -94,9 +99,51 @@ Receive -> Queue: drain remaining entries
 Queue -> Worker: finish entries
 Worker -> DB: persist final records
 Worker -> Rank: confirm first for each question
-Rank -> DB: persist settlement
+Rank -> DB: set Activity.stage = Settled
+Rank -> Rank: derive GroupScore (1 point per confirmed first)
 Rank -> Socket: broadcast Settled and winners
 Socket --> SUI: first (studentId・group) and own group won?
+Socket --> TUI: teacher-only GroupScore and rank
+
+== Countdown refresh and expiry ==
+S1 -> SUI: Refresh page during countdown
+SUI -> API: Reconnect and request question state
+API -> DB: Read Question.openedAtNs and deadlineAtNs
+API -> API: Compute remaining time from server clock
+API --> SUI: countdown state and correct remaining time
+alt Countdown expires
+  API -> DB: Set Question.state = Closed
+  API -> Receive: stop receipt for Q1
+  Receive -> Queue: drain pending entries
+  Queue -> Worker: finish queued entries
+  Worker -> Rank: confirm Q1 first place
+  Rank -> Rank: update GroupScore after confirmation
+  Rank -> Socket: broadcast Q1 closed and teacher scoreboard
+  note over API, Rank
+  Expiry closes only Q1; it does not settle Activity.
+  end note
+else Teacher closes Q1 manually
+  Teacher -> TUI: Close Q1
+  TUI -> API: PUT question state Closed
+  API -> DB: Set Question.state = Closed
+  API -> API: Cancel Q1 countdown and stop receipt
+  API -> Queue: Drain pending entries
+  Queue -> Worker: Finish entries
+  Worker -> Rank: Confirm Q1 first place
+  Rank -> Rank: Update GroupScore after confirmation
+  Rank -> Socket: Broadcast Q1 closed and teacher scoreboard
+end
+
+== Settled CSV export ==
+Teacher -> TUI: Download CSV after settlement
+TUI -> API: GET /api/activities/export.csv
+API -> Auth: Verify authenticated teacher and Settled stage
+Auth --> API: authorized
+API -> DB: Read saved answers and question open times
+DB --> API: rows ordered by questionNumber, sequence
+API -> API: Project question-relative milliseconds; delay = 0
+API -> API: UTF-8 BOM, CSV quoting, formula-prefix protection
+API --> TUI: CSV with exact function-table columns
 
 == Batch write-back ==
 Teacher -> TUI: Trigger write-back
@@ -105,7 +152,7 @@ API -> Sheets: rescan locations
 Sheets --> API: current headers and merge metadata
 API -> Sheets: spreadsheets.values.batchUpdate, RAW
 alt Retryable failure
-  API -> API: retry up to 3 with increasing delay
+  API -> API: at most 3 total attempts: initial write + 2 retries, increasing delay
 else Success
   API --> TUI: 完成
 else Failed
@@ -116,5 +163,11 @@ note over Receive, DB
 Core judgedAtNs = receivedAtNs.
 Equal judgment time sorts by lower sequence.
 SQLite stores state but does not replace server receipt order.
+end note
+
+note over SUI
+AnswerDraft is only current page frontend state.
+Other students' updates do not overwrite it.
+No persistence after refresh or across devices.
 end note
 @enduml

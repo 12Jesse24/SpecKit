@@ -128,18 +128,46 @@ Express + TypeScript server
   and ranking follows judgment time first and sequence tie-break second.
 - Test two differently located single-question Guided Notes workbooks.
 - Verify no fixed worksheet names or coordinates are used.
+- Add focused tests for F-28 draft preservation, F-25 CSV formatting and ordering,
+  F-21 server-time expiry/reconnect, and F-22 confirmed-winner scores and ties.
 
-## Optional Scope
+## Approved Additional Feature Design
 
-F-20 to F-26 are not core implementation tasks and their details remain unconfirmed and
-unspecified. F-27 is satisfied by the current-activity rebuild rule. F-28 remains unconfirmed.
-Do not assume behavior for F-20 through F-26 before explicit approval and design.
-If F-25 CSV export is later implemented, use the function-table columns exactly and export
-only after settlement: 題號、流水號、收件時間（毫秒）、學號、組別、答案、延遲、
-判定時間、順位、是否第一名／駁回.
+F-28, F-25, F-21 and F-22 are approved, with decisions A1–A5 confirmed in `spec.md`.
+
+- **F-28**: Keep unsent answer text in the current student page state and do not clear or
+  overwrite it in response to another student's submission or any server-pushed update.
+  Do not use `localStorage`; refresh and cross-device persistence are not supported.
+- **F-25**: After settlement, an authenticated teacher downloads one CSV row per saved answer.
+  Use UTF-8 with BOM, comma delimiters, and standard quoting. Prefix answer values starting
+  with `=`, `+`, `-`, or `@` with a single quote in the export only. Times are milliseconds
+  elapsed since the question opened; delay is `0`. The final column is `第一名` or `否`.
+  Sort by question number, then sequence. The CSV headers and order are exactly:
+  題號、流水號、收件時間（毫秒）、學號、組別、答案、延遲、判定時間、順位、
+  是否第一名／駁回.
+- **F-21**: Store each question's timer mode, optional custom seconds, `openedAtNs` and
+  `deadlineAtNs`. Custom values are integers from 1 through 3600. Opening records server
+  monotonic time and starts the server-authoritative timer, synchronized to teachers and
+  students. Expiry closes only that question; it does not settle the activity. Manual close
+  cancels the timer, reopening starts the full duration again, and reconnect computes remaining
+  time from server state.
+- **F-22**: Derive a teacher-only group scoreboard from confirmed winners. Each confirmed
+  first place adds one point; update after confirmation. Equal scores share a rank.
+  F-20 remains unapproved and no question-set support is added.
+
+No separate persistent export job or draft table is required by the function-table text;
+their proposed representations are described in `data-model.md`.
+
+## Unapproved Additional Features
+
+F-20 question-set support, F-23 fairness delay, F-24 teacher review/replacement and F-26
+per-question reveal control remain unapproved and are not implementation scope.
+F-27 is satisfied by the current-activity replacement and confirmation flow.
 
 ## Constitution and Diagram Gates
 
 Diagram First remains blocking. The class, component and sequence PlantUML sources and PNG
 outputs must reflect teacher login, student ID/group login, receive time/sequence,
 queue/ranking, settlement, privacy and write-back.
+Task T067 has updated and reviewed all three diagram sources and PNGs for confirmed decisions
+A1–A5. These diagrams remain the required gate before implementing F-28, F-25, F-21 and F-22.

@@ -9,8 +9,8 @@ actor Teacher
 actor Student
 
 package "React + Vite + TypeScript" {
-  component "Teacher UI\nLogin / import / open-close /\n300ms ranking / settlement / write-back" as TeacherUI
-  component "Student UI\nLogin / reconnect / submit /\nlock / settled result" as StudentUI
+  component "Teacher UI\nLogin / import / open-close /\n300ms ranking / settlement /\nwrite-back / CSV / scoreboard" as TeacherUI
+  component "Student UI\nLogin / reconnect / submit /\nlock / settled result /\nAnswerDraft page state" as StudentUI
   component "Shared HTTP + Socket.IO Client" as Client
 }
 
@@ -19,9 +19,12 @@ package "Express + Socket.IO Server" {
   component "Current Activity Service" as Activity
   component "Student Login and Reconnect" as StudentService
   component "Question Service" as QuestionService
+  component "Question Countdown Service\nserver time / deadlines" as Countdown
   component "Submission Receive\nhrtime + sequence" as Receiver
   component "Single Queue Worker\nstudent+question dedupe" as Worker
   component "Ranking and Settlement" as Settlement
+  component "Group Scoreboard Service\nconfirmed winners only" as Scoreboard
+  component "CSV Export Service\nsettled-only / UTF-8 BOM" as CsvExport
   component "Guided Notes Service\nscan / batch RAW write-back" as Notes
   component "Realtime Aggregator\n300 ms teacher push" as Realtime
   component "SQLite Repository" as Repository
@@ -40,21 +43,43 @@ Client --> Auth : teacher actions
 Client --> Activity : import/start/settle
 Client --> StudentService : login/reconnect
 Client --> QuestionService
+Client --> Countdown : configure timer
 Client --> Receiver : submit
+Client --> CsvExport : teacher download after settlement
 Auth --> Repository
 Activity --> Repository
 StudentService --> Repository
 QuestionService --> Repository
+Countdown --> Repository : Question open/deadline state
+Countdown --> Realtime : synchronized countdown state
 Receiver --> Worker : enqueue
 Worker --> Repository
 Settlement --> Repository
 Worker --> Settlement : provisional/confirmed ranking
 Settlement --> Realtime
+Settlement --> Scoreboard : confirmed winners
+Scoreboard --> Repository : derived group score/rank
+Scoreboard --> Realtime : teacher-only scoreboard
+CsvExport --> Repository : saved answers + question timing
+CsvExport --> TeacherUI : CSV download
 Realtime --> TeacherUI : teacher rank rows
-Realtime --> StudentUI : own state; settlement only
+Realtime --> TeacherUI : countdown / scoreboard
+Realtime --> StudentUI : countdown / own state; settlement only
 Notes --> Repository
 Notes --> Sheets
 Notes ..> Env
 Secrets ..> Env
 Repository --> SQLite
+
+note right of StudentUI
+AnswerDraft exists only in current page state.
+Realtime updates do not clear or overwrite it.
+No persistence across reloads or devices.
+end note
+
+note right of CsvExport
+One row per saved answer, sorted by question and sequence.
+Question-relative times; delay = 0.
+Formula-prefix protection applies to answer output only.
+end note
 @enduml

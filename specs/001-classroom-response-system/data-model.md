@@ -30,10 +30,17 @@ This model describes persistent and runtime concepts; it does not prescribe ORM 
 ## Question
 
 - Fields: `id`, `activityId`, `questionNumber`, optional `prompt`, `order`,
-  `state`, `stateChangedAt`
+  `state`, `stateChangedAt`, `countdownMode`, optional `customSeconds`,
+  optional `openedAtNs`, optional `deadlineAtNs`
 - State: only `Closed`, `Open`; initial state is `Closed`.
 - Transitions: Teacher manually changes `Closed ↔ Open`; opening/closing affects only
   the selected question. No automatic timer is required by core scope.
+- F-21 countdown choices: `Unlimited`, `30`, `60`, `120`, `180`, or `Custom` seconds.
+  `customSeconds` is an integer from 1 through 3600 when mode is `Custom`. `openedAtNs` records
+  each opening using server monotonic time and is the start of that question's countdown and
+  CSV elapsed-time origin. `deadlineAtNs` is server monotonic time; it is absent for `Unlimited`.
+  Manual close cancels the timer, reopening resets `openedAtNs` and starts the full duration
+  again, and expiry closes the question without settling the activity.
 - Relationships: Has one or more `AnswerLocation` records and submissions.
 
 ## AnswerLocation
@@ -115,3 +122,42 @@ This model describes persistent and runtime concepts; it does not prescribe ORM 
 
 - Fields: `studentId`, `groupName`, `activityStage`, `questionStates`, `ownSubmissions`
 - Reconnect returns server-restored stage and lock state for the student.
+- With F-21 enabled, `questionStates` also restores each question's countdown configuration
+  plus `Question.openedAtNs` and `Question.deadlineAtNs` so remaining time is correct after
+  page refresh.
+
+## Approved Optional Feature Projections
+
+These are runtime or derived views, not new persistent entities unless a later confirmed
+design requires persistence.
+
+### AnswerDraft (F-28)
+
+- Fields: `studentId`, `questionNumber`, `answerText`
+- State exists only in the current student's frontend page while it remains open.
+- Other students' submissions and server-pushed updates must not clear or overwrite it.
+- Do not persist it in `localStorage`, on the server, or across page reloads/devices.
+
+### GroupScore (F-22)
+
+- Derived fields: `groupName`, `score`, `rank`
+- Each `Submission.confirmedWinner` adds one point; provisional winners do not contribute.
+- Update the score when a first place is confirmed. Groups with equal scores share the same rank.
+- Only the teacher can view the scoreboard.
+- The current single-question model uses `Question.questionNumber` as its scoring unit. Mapping
+  future question-set entries to one shared unit remains outside unapproved F-20.
+
+### CsvExportRow (F-25)
+
+- One derived row per exported answer, with the exact function-table columns in this order:
+  `題號`, `流水號`, `收件時間（毫秒）`, `學號`, `組別`, `答案`, `延遲`, `判定時間`,
+  `順位`, `是否第一名／駁回`.
+- Values are projected from the corresponding `Question` and `Submission` fields.
+- Download is available only to an authenticated teacher after settlement. Rows sort by
+  `questionNumber`, then `sequence`.
+- Format is UTF-8 with BOM, comma-delimited, with standard CSV quoting. For exported `answerText`
+  only, prefix values beginning with `=`, `+`, `-`, or `@` with a single quote.
+- `receivedAtMilliseconds` is
+  `(Submission.receivedAtNs - Question.openedAtNs) / 1,000,000`;
+  `judgedAtMilliseconds` is `(Submission.judgedAtNs - Question.openedAtNs) / 1,000,000`.
+  `delay` is always `0`; the final column is `第一名` or `否`, never `駁回`.
