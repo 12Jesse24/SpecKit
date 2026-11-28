@@ -55,6 +55,18 @@ export interface Submission {
   confirmedWinner: boolean;
 }
 
+export interface StudentSubmissionStatus {
+  questionNumber: number;
+  answerText: string;
+  acceptedState: SubmissionState;
+  invalidReason: string | null;
+  locked: true;
+}
+
+export interface SubmissionReceiptResult extends StudentSubmissionStatus {
+  message: string;
+}
+
 export interface SubmissionQueueEntry {
   sequence: number;
   submissionId: string;

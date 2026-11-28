@@ -2,6 +2,10 @@ import type { Activity, Question, QuestionState } from "@classroom/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, requestJson } from "../shared/api.js";
 import { createSocket } from "../shared/socket.js";
+import {
+  activityStageLabel,
+  questionStateLabel,
+} from "../shared/status-labels.js";
 
 interface ActivityView {
   activity: Activity;
@@ -253,7 +257,7 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
       </form>
       {current && (
         <section aria-label="目前活動">
-          <h2>目前活動：{current.activity.stage}</h2>
+          <h2>目前活動：{activityStageLabel(current.activity.stage)}</h2>
           {current.activity.stage === "Preparing" && (
             <button disabled={busy} onClick={startActivity}>
               開始活動
@@ -262,7 +266,10 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
           <ol className="question-list">
             {current.questions.map((question) => (
               <li key={question.id}>
-                <span>第 {question.questionNumber} 題：{question.state}</span>
+                <span>
+                  第 {question.questionNumber} 題：
+                  {questionStateLabel(question.state)}
+                </span>
                 <button
                   disabled={busy || current.activity.stage !== "Running"}
                   onClick={() =>

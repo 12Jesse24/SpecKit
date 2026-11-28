@@ -6,6 +6,9 @@ import { HttpError } from "../http-error.js";
 import { requireTeacher } from "../middleware/teacher-auth.js";
 import { WorkbookScanError, scanWorkbook } from "./workbook-scanner.js";
 import type { WorkbookSnapshot } from "./workbook-scanner.js";
+import type { SubmissionReceiveService } from "../submissions/receive-service.js";
+import { stopAllReceiptsAndDrain } from "../submissions/queue-drain.js";
+import type { SubmissionQueue } from "../submissions/submission-queue.js";
 
 export type WorkbookReader = (
   spreadsheetId: string,
@@ -17,6 +20,8 @@ export function registerGuidedNotesImportRoute(
   activities: CurrentActivityService,
   studentSessions: StudentSessions,
   readWorkbook: WorkbookReader,
+  submissionReceive: SubmissionReceiveService,
+  submissionQueue: SubmissionQueue,
 ): void {
   app.post(
     "/api/guided-notes/import",
@@ -67,15 +72,27 @@ export function registerGuidedNotesImportRoute(
       }
 
       const hadCurrentActivity = activities.getCurrent() !== null;
-      const current = activities.replaceWithWorkbook(
-        spreadsheetId.trim(),
-        scanned,
-        confirmReset,
-      );
-      if (hadCurrentActivity) {
-        studentSessions.clear();
+      try {
+        if (hadCurrentActivity) {
+          await stopAllReceiptsAndDrain(
+            submissionReceive,
+            submissionQueue,
+          );
+        }
+        const current = activities.replaceWithWorkbook(
+          spreadsheetId.trim(),
+          scanned,
+          confirmReset,
+        );
+        if (hadCurrentActivity) {
+          studentSessions.clear();
+        }
+        response.status(201).json(current);
+      } finally {
+        if (hadCurrentActivity) {
+          submissionReceive.resumeAllReceipts();
+        }
       }
-      response.status(201).json(current);
     },
   );
 }

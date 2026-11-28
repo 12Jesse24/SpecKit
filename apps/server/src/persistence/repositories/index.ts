@@ -114,6 +114,13 @@ export function createRepositories(database: SqliteDatabase) {
   };
 
   const submission = {
+    findById(id: string): Submission | undefined {
+      return toSubmission(
+        database
+          .prepare("SELECT * FROM Submission WHERE id = ?")
+          .get(id) as Record<string, unknown> | undefined,
+      );
+    },
     findByKey(
       activityId: string,
       studentId: string,
@@ -136,6 +143,12 @@ export function createRepositories(database: SqliteDatabase) {
         .all(activityId, questionNumber)
         .map((row) => toSubmission(row as Record<string, unknown>)!);
     },
+    getLastSequence(): number {
+      const row = database
+        .prepare("SELECT COALESCE(MAX(sequence), 0) AS sequence FROM Submission")
+        .get() as { sequence: number };
+      return row.sequence;
+    },
     create(value: Submission): void {
       database
         .prepare(
@@ -155,6 +168,47 @@ export function createRepositories(database: SqliteDatabase) {
           provisionalWinner: Number(value.provisionalWinner),
           confirmedWinner: Number(value.confirmedWinner),
         });
+    },
+    updateJudgment(
+      id: string,
+      acceptedState: Submission["acceptedState"],
+      invalidReason: string | null,
+      judgedAtNs: bigint,
+    ): void {
+      database
+        .prepare(
+          `UPDATE Submission
+           SET acceptedState = ?, invalidReason = ?, judgedAtNs = ?
+           WHERE id = ?`,
+        )
+        .run(acceptedState, invalidReason, judgedAtNs.toString(), id);
+    },
+    setWinnerFlags(
+      activityId: string,
+      questionNumber: number,
+      winnerId: string | null,
+      confirmed: boolean,
+    ): void {
+      const update = database.transaction(() => {
+        database
+          .prepare(
+            `UPDATE Submission
+             SET provisionalWinner = 0, confirmedWinner = 0
+             WHERE activityId = ? AND questionNumber = ?`,
+          )
+          .run(activityId, questionNumber);
+        if (winnerId) {
+          database
+            .prepare(
+              `UPDATE Submission
+               SET provisionalWinner = 1, confirmedWinner = ?
+               WHERE id = ? AND activityId = ? AND questionNumber = ?
+                 AND acceptedState = 'Submitted'`,
+            )
+            .run(Number(confirmed), winnerId, activityId, questionNumber);
+        }
+      });
+      update();
     },
   };
 
@@ -177,6 +231,13 @@ export function createRepositories(database: SqliteDatabase) {
       database
         .prepare("UPDATE SubmissionQueue SET status = ? WHERE sequence = ?")
         .run(status, sequence);
+    },
+    resetProcessing(): void {
+      database
+        .prepare(
+          "UPDATE SubmissionQueue SET status = 'Pending' WHERE status = 'Processing'",
+        )
+        .run();
     },
   };
 

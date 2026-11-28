@@ -2,6 +2,12 @@ import type { ReconnectState } from "@classroom/shared";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { requestJson } from "../shared/api.js";
 import { createSocket, useReconnectState } from "../shared/socket.js";
+import {
+  activityStageLabel,
+  questionStateLabel,
+  submissionStateLabel,
+} from "../shared/status-labels.js";
+import { AnswerForm } from "./AnswerForm.js";
 
 interface LoginResponse {
   token: string;
@@ -117,7 +123,7 @@ function StudentSessionView({
       }).then(({ state }) => state),
     [token],
   );
-  const { state, error } = useReconnectState(
+  const { state, error, updateSubmission } = useReconnectState(
     socket,
     restoreState,
     initialState,
@@ -144,35 +150,66 @@ function StudentSessionView({
       <h1>學生狀態</h1>
       <p>學號：{state.studentId}</p>
       <p>組別：{state.groupName}</p>
-      <p>活動階段：{state.activityStage}</p>
+      <p>活動階段：{activityStageLabel(state.activityStage)}</p>
       {waiting ? (
         <p role="status">等待老師發布題目</p>
       ) : (
         <p role="status">老師已發布題目。</p>
       )}
       <section aria-label="題目狀態">
-      <h2>題目狀態</h2>
-      <ul>
-        {state.questionStates.map((question) => (
-          <li key={question.questionNumber}>
-            第 {question.questionNumber} 題：{question.state}
-          </li>
-        ))}
-      </ul>
+        <h2>題目狀態</h2>
+        <ul className="question-status-list">
+          {state.questionStates.map((question) => (
+            <li key={question.questionNumber}>
+              第 {question.questionNumber} 題：
+              {questionStateLabel(question.state)}
+              {question.state === "Open" && (
+                <AnswerForm
+                  token={token}
+                  studentId={state.studentId}
+                  questionNumber={question.questionNumber}
+                  socket={socket}
+                  existing={state.ownSubmissions.find(
+                    (submission) =>
+                      submission.questionNumber === question.questionNumber,
+                  )}
+                  onStatusChange={updateSubmission}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       </section>
-      {state.ownSubmissions.length > 0 && (
+      {state.ownSubmissions.some(
+        (submission) =>
+          !state.questionStates.some(
+            (question) =>
+              question.questionNumber === submission.questionNumber &&
+              question.state === "Open",
+          ),
+      ) && (
         <section aria-label="自己的作答紀錄">
           <h2>自己的作答紀錄</h2>
           <ul>
-            {state.ownSubmissions.map((submission) => (
+            {state.ownSubmissions
+              .filter(
+                (submission) =>
+                  !state.questionStates.some(
+                    (question) =>
+                      question.questionNumber === submission.questionNumber &&
+                      question.state === "Open",
+                  ),
+              )
+              .map((submission) => (
               <li key={submission.questionNumber}>
-                第 {submission.questionNumber} 題：{submission.acceptedState}
+                第 {submission.questionNumber} 題：
+                {submissionStateLabel(submission.acceptedState)}
                 {submission.answerText ? ` — ${submission.answerText}` : ""}
                 {submission.invalidReason
                   ? `（未計入：${submission.invalidReason}）`
                   : ""}
               </li>
-            ))}
+              ))}
           </ul>
         </section>
       )}

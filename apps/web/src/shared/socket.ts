@@ -1,4 +1,7 @@
-import type { ReconnectState } from "@classroom/shared";
+import type {
+  ReconnectState,
+  StudentSubmissionStatus,
+} from "@classroom/shared";
 import { useCallback, useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
@@ -28,6 +31,36 @@ export function useReconnectState(
       );
     }
   }, [restoreState]);
+
+  const updateSubmission = useCallback((status: StudentSubmissionStatus) => {
+    setState((current) => {
+      if (!current) {
+        return current;
+      }
+      const ownSubmission = {
+        questionNumber: status.questionNumber,
+        answerText: status.answerText,
+        acceptedState: status.acceptedState,
+        invalidReason: status.invalidReason,
+        confirmedWinner: false,
+      };
+      return {
+        ...current,
+        ownSubmissions: [
+          ...current.ownSubmissions.filter(
+            ({ questionNumber }) =>
+              questionNumber !== status.questionNumber,
+          ),
+          ownSubmission,
+        ],
+      };
+    });
+  }, []);
+
+  const onSubmissionStatus = useCallback(
+    (status: StudentSubmissionStatus) => updateSubmission(status),
+    [updateSubmission],
+  );
 
   useEffect(() => {
     const onActivityStageChanged = (payload: {
@@ -62,6 +95,7 @@ export function useReconnectState(
     socket.on("connect_error", onConnectionError);
     socket.on("activity:stage-changed", onActivityStageChanged);
     socket.on("question:state-changed", onQuestionStateChanged);
+    socket.on("student:submission-status", onSubmissionStatus);
     if (!socket.connected) {
       socket.connect();
     } else {
@@ -72,9 +106,10 @@ export function useReconnectState(
       socket.off("connect_error", onConnectionError);
       socket.off("activity:stage-changed", onActivityStageChanged);
       socket.off("question:state-changed", onQuestionStateChanged);
+      socket.off("student:submission-status", onSubmissionStatus);
       socket.disconnect();
     };
-  }, [restore, socket]);
+  }, [onSubmissionStatus, restore, socket]);
 
-  return { state, error };
+  return { state, error, updateSubmission };
 }

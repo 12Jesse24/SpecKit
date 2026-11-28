@@ -15,6 +15,10 @@ import { registerQuestionRoutes } from "./questions/question-routes.js";
 import { QuestionService } from "./questions/question-service.js";
 import type { ActivityEventBus } from "./realtime/activity-events.js";
 import { registerStudentRoutes } from "./students/student-routes.js";
+import { registerSubmissionRoutes } from "./submissions/submit-routes.js";
+import type { SubmissionReceiveService } from "./submissions/receive-service.js";
+import type { SubmissionQueue } from "./submissions/submission-queue.js";
+import type { RankingService } from "./submissions/ranking-service.js";
 
 export interface AppDependencies {
   config: AppConfig;
@@ -23,6 +27,9 @@ export interface AppDependencies {
   students: StudentService;
   activityEvents: ActivityEventBus;
   readWorkbook: WorkbookReader;
+  submissionReceive: SubmissionReceiveService;
+  submissionQueue: SubmissionQueue;
+  submissionRanking: RankingService;
 }
 
 export function createApp(dependencies: AppDependencies): Express {
@@ -47,6 +54,8 @@ export function createApp(dependencies: AppDependencies): Express {
     activities,
     dependencies.students.sessions,
     dependencies.readWorkbook,
+    dependencies.submissionReceive,
+    dependencies.submissionQueue,
   );
   registerActivityRoutes(
     app,
@@ -54,8 +63,17 @@ export function createApp(dependencies: AppDependencies): Express {
     activities,
     questions,
   );
-  registerQuestionRoutes(app, dependencies.teacherAuth, questions);
+  registerQuestionRoutes(app, dependencies.teacherAuth, questions, {
+    receive: dependencies.submissionReceive,
+    queue: dependencies.submissionQueue,
+    ranking: dependencies.submissionRanking,
+  });
   registerStudentRoutes(app, dependencies.students);
+  registerSubmissionRoutes(
+    app,
+    dependencies.students.sessions,
+    dependencies.submissionReceive,
+  );
 
   app.get("/health", (_request, response) => {
     response.json({ status: "ok" });
