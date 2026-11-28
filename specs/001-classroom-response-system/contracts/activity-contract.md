@@ -122,7 +122,8 @@ submitted answer/lock state.
   2. Reject any later receipt.
   3. Drain queue.
   4. Confirm ranking.
-  5. Broadcast settlement.
+  5. Update `Activity.stage` to `Settled`.
+  6. Broadcast settlement.
 
 ## Write-back
 
@@ -134,7 +135,13 @@ submitted answer/lock state.
   answer cells receive the winner answer directly.
 - Batch update with `spreadsheets.values.batchUpdate`, `RAW`.
 - Queue state: `Writing`, `Completed`, `Failed`.
-- Retry a failed write at most three times with increasing delay.
+- Execute at most 3 total attempts:
+  1. Attempt 1 is the initial write.
+  2. Attempt 2 is the first retry.
+  3. Attempt 3 is the second retry.
+- `WriteBackJob.attemptCount` records executed attempts.
+- Retry delay increases between attempts.
+- After 3 failed attempts set `WriteBackJob.status = Failed`.
 - Unanswered questions remain unchanged.
 
 ## Google Sheets and Security Boundaries

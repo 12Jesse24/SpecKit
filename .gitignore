@@ -3,4 +3,5 @@
 !.env.example
 secrets/
 credentials.json
+test-data/stress-test.sqlite
 node_modules/

@@ -10,6 +10,8 @@ This guide defines planned local validation only; it does not execute implementa
   - `TEACHER_USERNAME`
   - `TEACHER_PASSWORD`
   - `GOOGLE_SERVICE_ACCOUNT_KEY_FILE`
+  - `STRESS_TEST_PORT=3101`
+  - `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite`
 - A supported single-question Google Sheet
 - `.env`, `credentials.json`, service-account key files and `secrets/` excluded by Git
 
@@ -52,7 +54,7 @@ This guide defines planned local validation only; it does not execute implementa
 
 1. Start the activity and confirm every question is Closed.
 2. Open one question.
-3. Send 100 people' answers within 3 seconds, including long text.
+3. Send 100 個虛擬學生 answers within 3 seconds, including long text.
 4. Submit duplicate student/question pairs and close the question.
 
 **Expected**:
@@ -88,7 +90,11 @@ This guide defines planned local validation only; it does not execute implementa
 - Students see whether their own group won.
 - Write-back is queued and batch-updated with RAW mode.
 - Merged cells write to top-left.
-- Failure retries at most 3 times with increasing delay.
+- Write-back uses at most 3 total attempts with increasing delay:
+  - Attempt 1 is the initial write.
+  - Attempt 2 is the first retry.
+  - Attempt 3 is the second retry.
+  - Only after all 3 attempts fail is `WriteBackJob.status` set to `Failed`.
 - UI shows `寫入中`、`完成` or `失敗`.
 
 ## Repeatable Pressure Test
@@ -96,7 +102,7 @@ This guide defines planned local validation only; it does not execute implementa
 Run `npm run test:stress`, which executes `scripts/stress-test`.
 The script generates 100 virtual student IDs and groups in code, sends approximately
 2000-character answers to the same question within 3 seconds, and uses only the test server
-and test database. Verify:
+at `STRESS_TEST_PORT` and the test database at `STRESS_TEST_DB_PATH`. Verify:
 
 - sequence values are unique and continuous,
 - no receive or queue records are missing,
