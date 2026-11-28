@@ -96,16 +96,6 @@ This model describes persistent and runtime concepts; it does not prescribe ORM 
   stop receipt, drain the queue, then set confirmed first.
 - Millisecond fields are display projections of nanosecond server values.
 
-## Settlement
-
-- Fields: `activityId`, `stage`, `settledAt`, `settledBy`
-- Teacher settlement:
-  1. Automatically close every open question.
-  2. Stop receipt.
-  3. Drain the queue.
-  4. Confirm each question's first record.
-  5. Reveal student-facing first-name and own-group result.
-
 ## WriteBackJob
 
 - Fields: `id`, `activityId`, `status`, `startedAt`, `completedAt`, `lastError`,
@@ -113,7 +103,11 @@ This model describes persistent and runtime concepts; it does not prescribe ORM 
 - Status: `Queued`, `Writing`, `Completed`, `Failed`
 - Trigger: only after settlement.
 - Batch operation: Google Sheets `spreadsheets.values.batchUpdate`.
-- Retry: up to 3 attempts with increasing delay.
+- Retry: exactly at most 3 total attempts. Attempt 1 is the initial write,
+  Attempt 2 is the first retry, and Attempt 3 is the second retry.
+- `attemptCount` is the number of attempts already executed.
+- After all 3 attempts fail, set `WriteBackJob.status = Failed`.
+- Retry delay increases between attempts.
 - Source locations are recalculated by scan; no fixed cell or worksheet name is persisted
   as the authoritative write target.
 

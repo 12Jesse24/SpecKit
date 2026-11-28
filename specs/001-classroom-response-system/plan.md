@@ -97,8 +97,14 @@ Express + TypeScript server
 - Blank or placeholder-bearing answer locations follow the confirmed scan/placeholder rules.
 - Write-back occurs only after settlement and batches values with
   `spreadsheets.values.batchUpdate`, `RAW` input mode.
-- Queue write jobs and retry at most three times with increasing delay.
+- Queue write jobs and execute at most 3 total attempts:
+  attempt 1 is initial write, attempt 2 is the first retry, and attempt 3 is the second retry.
+  Retry delay increases. After 3 failed attempts set `WriteBackJob.status = Failed`.
+- `WriteBackJob.attemptCount` is the number of attempts already executed.
 - UI states are `寫入中`, `完成`, `失敗`.
+- The stress-test server port is `STRESS_TEST_PORT=3101`; the stress-test SQLite file is
+  `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite`. The stress test must never clear or
+  modify formal/development data.
 
 ## Persistence
 

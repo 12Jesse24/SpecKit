@@ -1,0 +1,5 @@
+CREATE TABLE GuidedNotes (
+  id TEXT PRIMARY KEY,
+  activityId TEXT NOT NULL UNIQUE REFERENCES Activity(id) ON DELETE CASCADE,
+  spreadsheetId TEXT NOT NULL
+);

@@ -1,25 +1,16 @@
 {
-  "name": "speckit",
+  "name": "classroom-response-system",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/12Jesse24/SpecKit.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/12Jesse24/SpecKit/issues"
-  },
-  "homepage": "https://github.com/12Jesse24/SpecKit#readme",
-  "dependencies": {
-    "dotenv": "^18.0.10",
-    "googleapis": "^190.0.0"
+    "dev:server": "npm run dev --workspace @classroom/server",
+    "dev:web": "npm run dev --workspace @classroom/web",
+    "build": "npm run build --workspace @classroom/shared && npm run build --workspace @classroom/server && npm run build --workspace @classroom/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
   }
 }
