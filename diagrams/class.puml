@@ -1,0 +1,138 @@
+@startuml
+!pragma layout smetana
+title Classroom Guided Notes Quick Response - Class Diagram
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+class Teacher {
+  +id: Identifier
+  +displayName: String
+}
+
+class Student {
+  +id: Identifier
+  +displayName: String
+}
+
+class Activity {
+  +id: Identifier
+  +inviteCode: String
+  +name: String
+  +stage: ActivityStage
+  +createdAt: DateTime
+  +startedAt: DateTime
+  +endedAt: DateTime
+}
+
+enum ActivityStage {
+  Preparing
+  Running
+  Ended
+}
+
+class ActivityParticipation {
+  +id: Identifier
+  +displayName: String
+  +joinedAt: DateTime
+}
+
+class Group {
+  +id: Identifier
+  +name: String
+}
+
+class GuidedNotes {
+  +id: Identifier
+  +spreadsheetId: String
+  +templateType: GuidedNotesTemplate
+  +importStatus: ImportStatus
+}
+
+enum GuidedNotesTemplate {
+  SingleQuestion
+  QuestionSetAndSingleQuestion
+}
+
+enum ImportStatus {
+  Imported
+  InvalidQuestions
+  InvalidMarkers
+  AccessError
+}
+
+class Question {
+  +id: Identifier
+  +questionNumber: Number
+  +prompt: String
+  +order: Number
+  +state: QuestionState
+}
+
+enum QuestionState {
+  Closed
+  Open
+}
+
+class AnswerMarker {
+  +id: Identifier
+  +questionNumber: Number
+  +markerText: String
+}
+
+class Submission {
+  +id: Identifier
+  +answerContent: String
+  +acceptedAt: DateTime
+  +acceptanceSequence: Number
+  +isWinner: Boolean
+}
+
+Teacher "1" -- "0..*" Activity : owns
+Activity "1" *-- "1" GuidedNotes : imports
+Activity "1" *-- "1..*" Question : contains
+Activity "1" *-- "1..*" Group : offers
+Activity "1" *-- "0..*" ActivityParticipation : joins
+Student "1" -- "0..*" ActivityParticipation : participates
+Group "1" -- "0..*" ActivityParticipation : selected by
+GuidedNotes "1" *-- "1..*" AnswerMarker : identifies blanks
+Question "1" -- "1" AnswerMarker : answer location key
+Question "1" -- "0..*" Submission : receives
+Group "1" -- "0..*" Submission : submits
+ActivityParticipation "1" -- "0..*" Submission : submits as member
+
+note right of ActivityParticipation
+Join uses invite code, display name,
+and a student-selected group.
+No preloaded roster matching.
+end note
+
+note right of Question
+Initial state is Closed.
+The teacher manually opens and closes
+each question.
+end note
+
+note bottom of AnswerMarker
+Marker example: {{ANSWER:Q12}}
+Resolve by searching the original Sheet.
+Never use a fixed cell coordinate.
+end note
+
+note bottom of Submission
+Unique accepted (group, question).
+At most one winner per question.
+SQLite transaction order assigns winner.
+end note
+
+note right of GuidedNotes
+Google Sheets only.
+Two supported template types.
+PDF, Word, and OCR are out of scope.
+end note
+
+note bottom of Activity
+Students cannot see other groups' answers
+until Ended. Teacher receives new
+submissions in real time.
+end note
+@enduml

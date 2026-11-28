@@ -1,0 +1,184 @@
+@startuml
+!pragma layout smetana
+title Classroom Guided Notes Quick Response - Sequence Diagram
+autonumber
+skinparam shadowing false
+
+actor Teacher
+actor "Student (Group A)" as StudentA
+actor "Student (Group A member)" as StudentA2
+actor "Student (Group B)" as StudentB
+
+participant "Teacher UI\nReact + Vite" as TeacherUI
+participant "Student UI\nReact + Vite" as StudentUI
+participant "Express API" as API
+participant "Guided Notes Service" as NotesService
+participant "Activity / Group Service" as ActivityService
+participant "Question Service" as QuestionService
+participant "Submission Service" as SubmissionService
+participant "Socket.IO Gateway" as SocketIO
+database "SQLite" as DB
+participant "Google Sheets API" as SheetsAPI
+
+== Import Guided Notes from Google Sheets ==
+Teacher -> TeacherUI: Import Guided Notes\n(single-question or set + single template)
+TeacherUI -> API: POST /api/guided-notes/import\nspreadsheet identifier + template
+API -> NotesService: importGuidedNotes(...)
+NotesService -> SheetsAPI: Read original Google Sheet
+SheetsAPI --> NotesService: Sheet values and metadata
+NotesService -> NotesService: Identify numbered questions and\nsearch for {{ANSWER:Q<number>}} markers
+alt Supported template; unique markers; question count matches
+  NotesService --> API: Imported questions and marker keys
+  API --> TeacherUI: Import successful
+else Unsupported template, numbering, or marker
+  NotesService --> API: Explicit validation error
+  API --> TeacherUI: Import rejected with reason
+end
+note right of NotesService
+Marker search is dynamic. No answer cell
+is selected by a fixed row or column.
+end note
+
+== Create activity, start, and open a question ==
+Teacher -> TeacherUI: Create activity and group choices
+TeacherUI -> API: POST /api/activities
+API -> ActivityService: createActivity(...)
+ActivityService -> DB: Insert activity (Preparing), groups,\nquestions (all Closed), source Sheet reference
+DB --> ActivityService: Commit
+ActivityService --> API: Activity and invite code
+API --> TeacherUI: Activity details and invite code
+
+Teacher -> TeacherUI: Start activity
+TeacherUI -> API: Set activity stage = Running
+API -> ActivityService: setStage(Running)
+ActivityService -> DB: Transaction: persist Running
+DB --> ActivityService: Commit
+ActivityService -> SocketIO: Broadcast activity:stage-changed
+SocketIO --> TeacherUI: Running
+SocketIO --> StudentUI: Running
+
+Teacher -> TeacherUI: Manually open question Q1
+TeacherUI -> API: Set Q1 = Open
+API -> QuestionService: setQuestionState(Q1, Open)
+QuestionService -> DB: Transaction: persist Open
+DB --> QuestionService: Commit
+QuestionService -> SocketIO: Broadcast question:state-changed
+SocketIO --> StudentUI: Q1 is Open
+
+== Students join by invite code and choose a group ==
+StudentA -> StudentUI: Enter invite code, display name,\nchoose Group A
+StudentUI -> API: POST /api/activities/join
+API -> ActivityService: validate invite and group selection
+ActivityService -> DB: Read activity and group choices
+DB --> ActivityService: Valid activity and Group A
+ActivityService -> DB: Persist participant and selected group
+DB --> ActivityService: Commit
+ActivityService --> API: Joined as Group A
+API --> StudentUI: Joined; current activity/question stages
+
+StudentB -> StudentUI: Enter invite code, display name,\nchoose Group B
+StudentUI -> API: POST /api/activities/join
+API -> ActivityService: validate invite and group selection
+ActivityService -> DB: Read activity and group choices
+DB --> ActivityService: Valid activity and Group B
+ActivityService -> DB: Persist participant and selected group
+DB --> ActivityService: Commit
+ActivityService --> API: Joined as Group B
+API --> StudentUI: Joined; current activity/question stages
+
+== Concurrent group submissions ==
+par Group A submits
+  StudentA -> StudentUI: Submit answer for Q1
+  StudentUI -> API: POST Q1 submission
+  API -> SubmissionService: submit(answer, participant A)
+else Group B submits
+  StudentB -> StudentUI: Submit answer for Q1
+  StudentUI -> API: POST Q1 submission
+  API -> SubmissionService: submit(answer, participant B)
+end
+
+note over SubmissionService, DB
+SQLite write transactions serialize winner assignment.
+Each transaction checks Running + Open, validates the joined
+group, and enforces one accepted answer per group/question.
+end note
+
+SubmissionService -> DB: BEGIN transaction
+SubmissionService -> DB: Validate eligibility and group uniqueness
+alt Invalid stage, closed question, or duplicate same-group answer
+  SubmissionService -> DB: ROLLBACK
+  SubmissionService --> API: Explicit rejection reason
+  API --> StudentUI: Submission rejected
+else New group answer
+  SubmissionService -> DB: Insert accepted answer
+  alt No winner exists for Q1
+    SubmissionService -> DB: Mark this answer as the winner
+  else Winner already assigned to another group
+    SubmissionService -> DB: Keep this answer accepted, not winner
+  end
+  SubmissionService -> DB: COMMIT
+  SubmissionService --> API: Accepted for submitting group
+  API --> StudentUI: This group's answer accepted
+  SubmissionService -> SocketIO: teacher:submission-received\n(answer + group + winner status)
+  SocketIO --> TeacherUI: Show new submission immediately
+  SubmissionService -> SocketIO: group:submission-status\n(own group only)
+  SocketIO --> StudentUI: Own group accepted status only
+end
+
+== Accept the other group's independent answer ==
+SubmissionService -> DB: BEGIN transaction for the other group
+SubmissionService -> DB: Validate eligibility and unique group/question
+SubmissionService -> DB: Insert accepted answer; winner already exists
+SubmissionService -> DB: COMMIT as non-winner
+SubmissionService -> SocketIO: teacher:submission-received\n(answer + group + non-winner status)
+SocketIO --> TeacherUI: Show other group's answer immediately
+SubmissionService -> SocketIO: group:submission-status\n(other group only)
+SocketIO --> StudentUI: Other group's own accepted status
+
+StudentA2 -> StudentUI: Submit again for Group A, Q1
+StudentUI -> API: POST duplicate submission
+API -> SubmissionService: submit(answer, participant A2)
+SubmissionService -> DB: Transaction checks unique group/question
+DB --> SubmissionService: Duplicate exists; rollback
+SubmissionService --> API: Explicit duplicate rejection
+API --> StudentUI: Group already submitted
+
+note over SocketIO, StudentUI
+Before activity end, no student receives another
+group's answer or winner identity.
+end note
+
+== End activity and show results ==
+Teacher -> TeacherUI: End activity
+TeacherUI -> API: Set activity stage = Ended
+API -> ActivityService: setStage(Ended)
+ActivityService -> DB: Transaction: persist Ended
+DB --> ActivityService: Commit
+ActivityService -> SocketIO: Broadcast activity:stage-changed (Ended)
+SocketIO --> StudentUI: Activity ended
+StudentUI -> API: GET /api/activities/{id}/results
+API -> DB: Read accepted answers and question winners
+DB --> API: Final results
+API --> StudentUI: Results visible after end
+API --> TeacherUI: Teacher results and all submissions
+
+== Write winning answers back to the original Sheet ==
+Teacher -> TeacherUI: Write winners to Guided Notes
+TeacherUI -> API: POST /api/activities/{id}/guided-notes/write-back
+API -> NotesService: writeWinningAnswers(...)
+NotesService -> DB: Read source Sheet ID, marker keys,\nand winning submissions
+DB --> NotesService: Source reference and winners
+NotesService -> SheetsAPI: Read original Sheet and find each marker
+SheetsAPI --> NotesService: Current cells containing markers
+NotesService -> NotesService: Match each winner by question-number marker
+NotesService -> SheetsAPI: Replace matched markers with winning answers
+SheetsAPI --> NotesService: Write confirmation
+NotesService --> API: Updated question numbers
+API --> TeacherUI: Write-back summary
+
+note over NotesService, SheetsAPI
+Missing or ambiguous markers are reported. The export never
+falls back to a hard-coded cell address. Unanswered questions
+remain unchanged in the original Guided Notes.
+end note
+@enduml
