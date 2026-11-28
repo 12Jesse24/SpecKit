@@ -33,15 +33,15 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 **Independent Test**: Reject unauthenticated teacher operations, import two differently located sheets, confirm old-record clearing, and open/close individual questions.
 
-- [ ] T014 [P] [US1] Add teacher login and authorization contract tests in `apps/server/test/auth/teacher-auth.test.ts` (F-01).
-- [ ] T015 [US1] Implement teacher login and authenticated session middleware from `TEACHER_USERNAME`/`TEACHER_PASSWORD` in `apps/server/src/auth/teacher-auth.ts` and `apps/server/src/middleware/teacher-auth.ts` (F-01).
-- [ ] T016 [P] [US1] Add workbook scanner tests using two fixture sets with different worksheet names, headers and answer locations in `apps/server/test/guided-notes/import.test.ts` (F-04).
-- [ ] T017 [US1] Implement dynamic workbook scanning for every worksheet, `題號`/`作答` headers, numeric question rows, merged top-left locations and answer validation in `apps/server/src/guided-notes/workbook-scanner.ts` (F-04).
-- [ ] T018 [US1] Implement import API and old-current-activity confirmation/clearing in `apps/server/src/guided-notes/import-routes.ts` and `apps/server/src/activity/current-activity-service.ts` (F-04, F-27).
-- [ ] T019 [P] [US1] Add question-state contract tests in `apps/server/test/questions/question-state.test.ts` (F-05).
-- [ ] T020 [US1] Implement teacher-only transitions for `data-model.md` `Question.state` in `apps/server/src/questions/question-service.ts` and `apps/server/src/questions/question-routes.ts`; every question starts with `Question.state = Closed` (F-05).
-- [ ] T021 [US1] Implement teacher login/import/activity setup and question Open/Closed controls in `apps/web/src/teacher/` (F-01, F-04, F-05).
-- [ ] T022 [US1] Broadcast `activity:stage-changed` and `question:state-changed` only after committed changes to `data-model.md` `Activity.stage` and `Question.state` in `apps/server/src/realtime/activity-events.ts` (F-16).
+- [X] T014 [P] [US1] Add teacher login and authorization contract tests in `apps/server/test/auth/teacher-auth.test.ts` (F-01).
+- [X] T015 [US1] Implement teacher login and authenticated session middleware from `TEACHER_USERNAME`/`TEACHER_PASSWORD` in `apps/server/src/auth/teacher-auth.ts` and `apps/server/src/middleware/teacher-auth.ts` (F-01).
+- [X] T016 [P] [US1] Add workbook scanner tests using two fixture sets with different worksheet names, headers and answer locations in `apps/server/test/guided-notes/import.test.ts` (F-04).
+- [X] T017 [US1] Implement dynamic workbook scanning for every worksheet, `題號`/`作答` headers, numeric question rows, merged top-left locations and answer validation in `apps/server/src/guided-notes/workbook-scanner.ts` (F-04).
+- [X] T018 [US1] Implement import API and old-current-activity confirmation/clearing in `apps/server/src/guided-notes/import-routes.ts` and `apps/server/src/activity/current-activity-service.ts` (F-04, F-27).
+- [X] T019 [P] [US1] Add question-state contract tests in `apps/server/test/questions/question-state.test.ts` (F-05).
+- [X] T020 [US1] Implement teacher-only transitions for `data-model.md` `Question.state` in `apps/server/src/questions/question-service.ts` and `apps/server/src/questions/question-routes.ts`; every question starts with `Question.state = Closed` (F-05).
+- [X] T021 [US1] Implement teacher login/import/activity setup and question Open/Closed controls in `apps/web/src/teacher/` (F-01, F-04, F-05).
+- [X] T022 [US1] Broadcast `activity:stage-changed` and `question:state-changed` only after committed changes to `data-model.md` `Activity.stage` and `Question.state` in `apps/server/src/realtime/activity-events.ts` (F-16).
 
 **Checkpoint**: Teacher authentication, two-sheet dynamic import, current-activity reset and selected-question controls work independently.
 
@@ -51,12 +51,12 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 **Independent Test**: Normalize ` 115522000 ` and ` g1 `, reconnect with matching and mismatching groups, and verify waiting/status restoration.
 
-- [ ] T023 [P] [US2] Add student login/reconnect tests for `data-model.md` `Student.studentId`, `Student.groupName`, and `ReconnectState` fields in `apps/server/test/students/student-login.test.ts` (F-02, F-03, F-16).
-- [ ] T024 [US2] Implement trim-plus-uppercase normalization and group-lock persistence for `data-model.md` `Student.studentId` and `Student.groupName` in `apps/server/src/students/student-service.ts` (F-02, F-03).
-- [ ] T025 [US2] Implement `POST /api/students/login` and explicit mismatch/blank validation for `data-model.md` `Student.studentId` and `Student.groupName` in `apps/server/src/students/student-routes.ts` (F-02, F-03).
-- [ ] T026 [US2] Implement reconnect state restoration for `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, `ReconnectState.ownSubmissions`, and the reconnect lock fields in `apps/server/src/students/reconnect-service.ts` (F-16).
-- [ ] T027 [US2] Implement login/wait/reconnect UI and `等待老師發布題目` state using `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, and `ReconnectState.ownSubmissions` in `apps/web/src/student/` (F-02, F-03, F-16).
-- [ ] T028 [P] [US2] Add Socket.IO tests for `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, and `ReconnectState.ownSubmissions` in `apps/server/test/realtime/reconnect.test.ts` (F-16).
+- [X] T023 [P] [US2] Add student login/reconnect tests for `data-model.md` `Student.studentId`, `Student.groupName`, and `ReconnectState` fields in `apps/server/test/students/student-login.test.ts` (F-02, F-03, F-16).
+- [X] T024 [US2] Implement trim-plus-uppercase normalization and group-lock persistence for `data-model.md` `Student.studentId` and `Student.groupName` in `apps/server/src/students/student-service.ts` (F-02, F-03).
+- [X] T025 [US2] Implement `POST /api/students/login` and explicit mismatch/blank validation for `data-model.md` `Student.studentId` and `Student.groupName` in `apps/server/src/students/student-routes.ts` (F-02, F-03).
+- [X] T026 [US2] Implement reconnect state restoration for `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, `ReconnectState.ownSubmissions`, and the reconnect lock fields in `apps/server/src/students/reconnect-service.ts` (F-16).
+- [X] T027 [US2] Implement login/wait/reconnect UI and `等待老師發布題目` state using `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, and `ReconnectState.ownSubmissions` in `apps/web/src/student/` (F-02, F-03, F-16).
+- [X] T028 [P] [US2] Add Socket.IO tests for `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, and `ReconnectState.ownSubmissions` in `apps/server/test/realtime/reconnect.test.ts` (F-16).
 
 **Checkpoint**: Students normalize identity, reconnect safely, cannot switch group, and restore server stage/state.
 

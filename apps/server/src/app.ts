@@ -1,11 +1,62 @@
 import express, { type Express } from "express";
+import type { AppConfig } from "./config.js";
+import type { SqliteDatabase } from "./persistence/database.js";
+import type { StudentService } from "./students/student-service.js";
+import type { TeacherAuthService } from "./auth/teacher-auth.js";
+import { registerTeacherLoginRoute } from "./auth/teacher-auth.js";
+import { CurrentActivityService } from "./activity/current-activity-service.js";
+import { registerActivityRoutes } from "./activity/activity-routes.js";
+import {
+  registerGuidedNotesImportRoute,
+  type WorkbookReader,
+} from "./guided-notes/import-routes.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { registerQuestionRoutes } from "./questions/question-routes.js";
+import { QuestionService } from "./questions/question-service.js";
+import type { ActivityEventBus } from "./realtime/activity-events.js";
+import { registerStudentRoutes } from "./students/student-routes.js";
 
-export function createApp(): Express {
+export interface AppDependencies {
+  config: AppConfig;
+  database: SqliteDatabase;
+  teacherAuth: TeacherAuthService;
+  students: StudentService;
+  activityEvents: ActivityEventBus;
+  readWorkbook: WorkbookReader;
+}
+
+export function createApp(dependencies: AppDependencies): Express {
   const app = express();
 
   app.disable("x-powered-by");
   app.use(express.json({ limit: "256kb" }));
+  const activities = new CurrentActivityService(dependencies.database);
+  const questions = new QuestionService(
+    dependencies.database,
+    dependencies.activityEvents,
+  );
+
+  registerTeacherLoginRoute(
+    app,
+    dependencies.config,
+    dependencies.teacherAuth,
+  );
+  registerGuidedNotesImportRoute(
+    app,
+    dependencies.teacherAuth,
+    activities,
+    dependencies.students.sessions,
+    dependencies.readWorkbook,
+  );
+  registerActivityRoutes(
+    app,
+    dependencies.teacherAuth,
+    activities,
+    questions,
+  );
+  registerQuestionRoutes(app, dependencies.teacherAuth, questions);
+  registerStudentRoutes(app, dependencies.students);
+
   app.get("/health", (_request, response) => {
     response.json({ status: "ok" });
   });
