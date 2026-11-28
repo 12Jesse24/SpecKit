@@ -1,108 +1,105 @@
 # Quickstart Validation
 
-This guide describes the planned local demonstration and validation flows. No
-application code or implementation tasks are executed as part of this documentation
-update.
+This guide defines planned local validation only; it does not execute implementation tasks.
 
 ## Prerequisites
 
-- Node.js LTS and npm, with versions recorded in the repository
-- Google Sheets API access configured in a local `.env` file
-- A Google Sheet using the supported single-question Guided Notes template
-- A question table with 「題號」 and 「作答」 headers on any worksheet
-- `.env` excluded by the repository root `.gitignore`
+- Node.js LTS and npm
+- Google Sheets API service account
+- `.env` containing:
+  - `TEACHER_USERNAME`
+  - `TEACHER_PASSWORD`
+  - `GOOGLE_SERVICE_ACCOUNT_KEY_FILE`
+- A supported single-question Google Sheet
+- `.env`, `credentials.json`, service-account key files and `secrets/` excluded by Git
 
-## Run Locally (planned)
+## Teacher Login
 
-From the repository root:
+1. Set teacher credentials only in `.env`.
+2. Log in with `TEACHER_USERNAME` and `TEACHER_PASSWORD`.
+3. Attempt an unauthenticated teacher HTTP route and Socket.IO event.
 
-```text
-npm install
-npm run dev
-```
+**Expected**: Both are rejected.
 
-The planned development command starts the Vite teacher/student client and Express
-server. SQLite stores activity, question, group, participant, answer-location, and
-submission data. Socket.IO synchronizes activity/question stages and submission
-notifications on the local application.
+## Guided Notes and One Current Activity
 
-## Scenario 1: Guided Notes Workbook Scan
-
-1. Import a spreadsheet with the supported single-question template. Put the table
-   on a worksheet with a non-default name and move its header row/columns.
-2. Verify 「題號」 / 「作答」 discovery and numeric question rows.
-3. Try a missing header, duplicate/non-consecutive numbers, and a count mismatch.
-4. Import a question-set template with vertically merged question numbers and
-   「（1）」 / 「（2）」 answer labels.
+1. Import a single-question Sheet with a non-default worksheet name and moved headers.
+2. Confirm import creates the only current `Preparing` activity.
+3. Import a second differently located Guided Notes while the first exists.
+4. Confirm import prompts for clearing old records.
 
 **Expected**:
 
-- All worksheets are scanned; sheet names, header rows, and columns are not fixed.
-- Question numbers/count derive from numeric starts. Each question spans until the
-  next numeric question number; text-bearing prompt rows identify answer locations.
-- The single-question import requires only question numbers; prompt text is optional.
-- Missing headers, duplicate/gapped question numbers, and count mismatch fail with
-  an explicit reason.
-- The question-set template is rejected with 「題組範本尚未支援」 and creates no
-  writable activity or answer writes.
-- The data model can represent multiple `AnswerLocation` records per question,
-  including subIndex and placeholderText.
+- Headers and answer locations are discovered dynamically.
+- No fixed worksheet name or cell coordinate is used.
+- Confirmation clears the old activity records before the new activity is created.
+- Missing header or invalid question numbering returns a clear reason.
 
-## Scenario 2: Join and Choose a Group
+## Student Login and Reconnect
 
-1. Create a Preparing activity and its group choices.
-2. Join with an invite code, display name, and selected group.
-3. Try an invalid invite code and a missing group selection.
+1. Log in with ` 115522000 ` and ` g1 `.
+2. Verify server-normalized identity `115522000` and `G1`.
+3. Submit before a question opens and verify `等待老師發布題目`.
+4. Reconnect with the same student ID and group.
+5. Attempt reconnect with the same ID and a different group.
 
 **Expected**:
 
-- Valid students join without a preloaded roster or preassigned group.
-- Invalid join requests are rejected explicitly.
-- Students see the synchronized activity and question stages.
+- Same ID/group reconnect retains answer and lock state.
+- Same ID/different group is rejected and cannot change the original group.
 
-## Scenario 3: Question Control and Concurrent Answers
+## Open, Receive, Queue and Rank
 
-1. Start the activity and confirm every question is initially Closed.
-2. Open a question manually.
-3. Submit nearly simultaneously from at least 20 groups; also submit twice from one
-   group.
-
-**Expected**:
-
-- Only submissions while the activity is Running and question is Open are accepted.
-- A group can submit only once per question; later attempts are rejected.
-- Other groups may submit independently, but exactly one group is the winner.
-- The winner is selected by SQLite transaction commit order.
-- The teacher sees each accepted answer in real time.
-- Students do not see competitor answers or winner identity before activity end.
-
-## Scenario 4: End, Results, and Write-Back
-
-1. End the activity and view results from student clients.
-2. Write single-question winning answers back to the original Google Sheet.
-3. Verify a merged answer cell writes to the merged range's top-left cell.
-4. Include an answer beginning with `=` and verify it is stored literally.
-5. Attempt write-back after a question-set import was rejected.
+1. Start the activity and confirm every question is Closed.
+2. Open one question.
+3. Send 100 people' answers within 3 seconds, including long text.
+4. Submit duplicate student/question pairs and close the question.
 
 **Expected**:
 
-- Ended stage is synchronized and no new answer is accepted.
-- Students can see results after end.
-- Single-question answers are written to locations rediscovered by scanning all
-  worksheets and the current header row.
-- Writes use RAW input mode.
-- Unsupported question-set imports produce no activity write-back.
+- Open questions return `已送出`; Closed questions return `已截止`.
+- Receipt captures server nanosecond time plus non-repeating sequence before awaits.
+- Duplicate student/question entries are ignored.
+- Core judgment time equals receipt time.
+- Equal judgment times sort by lower sequence.
+- Running ranking is provisional; settlement only confirms after queue drain.
 
-## Required Diagram Gate
+## Privacy and Teacher Aggregation
 
-Before application implementation, review the current spec, plan, data model, and
-[activity-contract.md](./contracts/activity-contract.md), then review all six
-diagram artifacts:
+1. Before settlement, log in as one student and view own status.
+2. Open the teacher console.
 
-- `diagrams/component.puml` and `diagrams/component.png`
-- `diagrams/class.puml` and `diagrams/class.png`
-- `diagrams/sequence.puml` and `diagrams/sequence.png`
+**Expected**:
 
-Each PNG must be regenerated from its matching PlantUML source after approved
-changes. No application implementation is considered ready until this gate passes.
+- Students receive no other student's or group's answer.
+- The teacher receives rank, student ID, group and answer.
+- Teacher ranking is pushed approximately every 300 ms, not for every submission.
 
+## Settlement and Write-back
+
+1. Have the teacher press settlement.
+2. Observe open questions close, receipt stop and queue drain.
+3. View students' settled results.
+4. Trigger write-back to the original Sheet.
+
+**Expected**:
+
+- Students see every confirmed first place as `學號・組別`.
+- Students see whether their own group won.
+- Write-back is queued and batch-updated with RAW mode.
+- Merged cells write to top-left.
+- Failure retries at most 3 times with increasing delay.
+- UI shows `寫入中`、`完成` or `失敗`.
+
+## Repeatable Pressure Test
+
+Run `npm run test:stress`, which executes `scripts/stress-test`.
+The script generates 100 virtual student IDs and groups in code, sends approximately
+2000-character answers to the same question within 3 seconds, and uses only the test server
+and test database. Verify:
+
+- sequence values are unique and continuous,
+- no receive or queue records are missing,
+- duplicate student/question keys retain the first record,
+- ranking matches judgment time first and sequence tie-break second,
+- no formal environment data or formal database records are touched.

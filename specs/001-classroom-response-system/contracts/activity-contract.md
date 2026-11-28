@@ -1,211 +1,145 @@
 # Activity Contract
 
-This contract defines planned HTTP and Socket.IO boundaries for the local
-Express/Socket.IO application. Exact payload schemas and validation errors are
-finalized during implementation; behavior here follows [spec.md](../spec.md).
+This contract defines the planned HTTP and Socket.IO boundaries for the local application.
 
-## Guided Notes Location Contract
+## Authentication
 
-The spreadsheet is scanned across all worksheets. Worksheet names, header rows,
-and column coordinates are discovered from the current Sheet contents and are never
-hard-coded.
+### Teacher Login
 
-```text
-AnswerLocation {
-  questionNumber: number
-  subIndex: number | null
-  sheetName: string
-  row: number
-  column: number
-  isMerged: boolean
-  placeholderText: string | null
-}
-```
+- `POST /api/auth/teacher/login`
+- Credentials come from `TEACHER_USERNAME` and `TEACHER_PASSWORD` in `.env`.
+- The values must not be hard-coded or included in source/repository files.
+- Success creates an authenticated teacher session.
+- Every teacher HTTP route and teacher Socket.IO event rejects unauthenticated requests.
 
-- A header row contains both 「題號」 and 「作答」; their positions identify the
-  question-number and answer columns.
-- In the observed example those headers are at B4 and G4. This is descriptive only;
-  the import and write-back paths MUST discover current positions by scanning.
-- A numeric value in the question-number column starts a question. The question
-  includes following rows up to (but not including) the next numeric question number.
-- Each row in that range with text in the question-content cells between the
-  discovered question-number and answer columns creates an `AnswerLocation` for its
-  「作答」 cell.
-- If an answer cell is merged, its `row` and `column` resolve to the merged range's
-  top-left cell and `isMerged` is true.
-- In the single-question template, `subIndex` and `placeholderText` are null.
-- A question-set location retains its subquestion index and placeholder text such
-  as 「（1）」. When question-set support exists, write-back preserves that text and
-  appends the answer (for example, 「（1）CPU」).
+## Current Activity
 
-## HTTP Operations
+There is exactly one current activity. There is no invite code or student group list.
 
-### Import Guided Notes
+### Guided Notes Import
 
 - `POST /api/guided-notes/import`
-- **Input**: Google spreadsheet identifier, optional template selection, activity
-  question numbers, and optional prompt text. Google API credentials are loaded from
-  `.env`, never from the request body.
-- **Supported in this release**: Single-question template.
-- **Server behavior**:
-  1. Read all worksheets and merged-range metadata from the original spreadsheet.
-  2. Scan all worksheets for header rows containing both 「題號」 and 「作答」.
-  3. If no header is found, fail with a specific missing-header error.
-  4. Derive worksheet name and question/answer columns from the matching header;
-     do not use fixed sheet names or coordinates.
-  5. Treat numeric question-number cells as question starts. Within each question's
-     rows, use text-bearing question-content rows to discover answer locations.
-  6. Derive question numbers and count from the scan. Validate they are unique and
-     continuous and match the supplied activity question numbers/count. Prompt text
-     is optional.
-  7. Resolve answer-cell merges to their top-left row/column.
-  8. Detect a question-set layout when a question number spans multiple subquestion
-     rows, the question-number cell is vertically merged, or answer cells contain
-     subquestion labels such as 「（1）」.
-- **Question-set handling**: If a question-set template is detected before it is
-  supported, reject import with the explicit message 「題組範本尚未支援」. Do not
-  create a writable activity and do not write answers.
-- **Success**: Imported single-question Guided Notes, scanned question list, and
-  dynamically discovered `AnswerLocation` records.
-- **Errors**: Access denied, unsupported template, missing/ambiguous header,
-  duplicate/non-consecutive question numbers, question number/count mismatch,
-  question-set-not-supported, or Sheets API failure. Import errors MUST identify
-  the reason, and question-set rejection MUST use the explicit message above.
-- No placeholder is required for import or location discovery.
+- Teacher authentication required.
+- Input: original Google spreadsheet identifier only; no fixed sheet name or coordinates.
+- Import scans every worksheet for `題號` / `作答`.
+- A new import creates Preparing activity data.
+- If current activity records exist, the API/UI first asks for confirmation and, after
+  confirmation, clears previous submissions, rankings and write-back state.
+- Question numbers and count come from the scan.
+- Missing header, duplicate/non-consecutive numbers or count mismatch returns an explicit error.
+- Question-set layout returns `題組範本尚未支援` and does not create/overwrite an activity.
 
-### Create and Manage an Activity
+### Activity Stage
 
-- `POST /api/activities`: create a Preparing activity from imported single-question
-  Guided Notes, assign an invite code, and define the available group choices.
-- `GET /api/activities/:activityId`: return teacher-authorized activity state,
-  question states, group choices, and submission/results data appropriate to the
-  activity stage.
-- `POST /api/activities/:activityId/stage`: teacher starts or ends the activity.
-- **Stages**: `Preparing`, `Running`, `Ended`.
-- **Success**: Updated persisted stage and current activity data.
-- **Errors**: Invalid transition, unauthorized teacher, invalid activity, or
-  persistence failure.
-- Pause/resume, semester retention, audit events, and persisted activity snapshots
-  are not supported.
+- `POST /api/activities/start`
+- `POST /api/activities/settle`
+- Stages: `Preparing`, `Running`, `Settled`.
+- Teacher-only.
+- Start changes Preparing to Running.
+- Settle closes open questions, stops receipt, drains the queue and confirms winners.
 
-### Open or Close a Question
+## Student Login and Reconnect
 
-- `PUT /api/activities/:activityId/questions/:questionNumber/state`
-- **Input**: Teacher request to set state to `Open` or `Closed`.
-- Every question starts `Closed`. The teacher manually opens and closes it.
-- **Success**: Committed question state.
-- **Errors**: Unauthorized teacher, unknown question/activity, invalid state, or
-  activity already Ended.
-- Submission eligibility checks and question state changes are serialized through
-  SQLite transactions. A submission committed before a close remains accepted; a
-  submission checked after close is rejected.
-- A committed state change is broadcast as `question:state-changed`.
+- `POST /api/students/login`
+- Input: `studentId`, `groupName`.
+- Trim and uppercase both values.
+- Same student ID with the same group: reconnect and return server-restored state.
+- Same student ID with a different group: reject and do not change original group.
+- Unknown/blank student ID or group text: explicit validation error.
+- If no question is Open, return `等待老師發布題目`.
 
-### Join and Choose a Group
+## Question State
 
-- `POST /api/activities/join`
-- **Input**: Invite code, display name, and selected group identifier/name.
-- **Success**: Joined participant identity, selected group, available question
-  states, and the caller's permitted activity data.
-- **Errors**: Invalid invite code, blank display name, invalid group choice, or
-  activity not accepting participants.
-- No preloaded student roster or preassigned student-to-group match is required.
+- `PUT /api/activities/questions/:questionNumber/state`
+- Input: `Open` or `Closed`.
+- Teacher-only.
+- Only the selected question changes.
+- All questions start Closed.
+- Every committed question-state change is synchronized to users.
 
-### Submit an Answer
+## Submit
 
-- `POST /api/activities/:activityId/questions/:questionNumber/submissions`
-- **Input**: Answer text and joined participant context. Group identity is resolved
-  from the participant's activity membership, not trusted as an arbitrary
-  client-supplied group.
-- **Server behavior**:
-  1. Begin an SQLite transaction.
-  2. Verify the activity is `Running`, the question is `Open`, and the participant
-     has joined a group in this activity.
-  3. Reject if this group already has an accepted answer for the question.
-  4. Insert this group's answer.
-  5. If no winner is assigned for the question, assign this submission as winner
-     within the same transaction.
-  6. Commit, then notify the teacher and the submitting group.
-- **Success**: Accepted status for the submitting group. Teacher event data includes
-  the answer and winner status; the student's response includes only its own group's
-  status and does not reveal competitor answers or winner identity.
-- **Errors**: Activity/question not open, invalid participant/group, duplicate
-  group answer, or transaction failure. Rejections MUST be explicit and MUST NOT
-  look successful.
-- **SQLite invariants**: Unique accepted `(group_id, question_id)` and at most one
-  winning submission per question. Both transaction and database constraints are
-  required; client timestamps or in-memory locks are not authoritative.
-- The winner is the first accepted group submission by server transaction order.
-  No teacher correctness assessment is involved.
+- `POST /api/activities/questions/:questionNumber/submissions`
+- Input: normalized student context and answer text.
+- The server resolves group and participant identity; clients do not supply authority data.
 
-### View Results
+Receive path:
 
-- `GET /api/activities/:activityId/results`
-- **Success**: Accepted answers and winning group per question after the activity
-  ends.
-- **Errors**: Unauthorized teacher, unknown activity, or activity not ended when
-  requested by a student.
-- Before end, students can retrieve only their own group's status/answer; no other
-  group's answer content or winner identity is returned.
+1. Before the first await, capture `receivedAtNs = process.hrtime.bigint()` and increment
+   a process sequence.
+2. If the question is Closed, return `已截止`; do not queue.
+3. If Open, enqueue the submission and return `已送出`.
+4. Duplicate `(studentId, questionNumber)` is handled as an already-known request and is
+   idempotent. The original valid record remains authoritative.
 
-### Write Winning Answers to the Original Sheet
+No student receives rank, received position or winner identity in the submit response.
+`傳送中` is client UI state. `已送出` and `已截止` are explicit server states.
 
-- `POST /api/activities/:activityId/guided-notes/write-back`
-- **Input**: No caller-supplied sheet name or row/column coordinates.
-- **Server behavior**:
-  1. Confirm this activity was imported from the supported single-question template.
-     If a question-set template is detected, return 「題組範本尚未支援」 and make
-     no writes.
-  2. Rescan every worksheet for the 「題號」 / 「作答」 header, derive current
-     columns, and match numeric question rows to their winners.
-  3. Resolve merged answer cells to their current merged range's top-left cell.
-  4. Write the winning answer directly into the blank answer cell. For any future
-     supported subquestion location with non-empty `placeholderText`, preserve the
-     placeholder and append the answer.
-  5. Send writes using Google Sheets `RAW` input mode so formula-like answer text is
-     treated as literal data.
-- **Success**: Write-back summary listing updated question numbers.
-- **Errors**: Activity has not ended, unsupported question-set template, missing or
-  ambiguous header/question location, permission failure, or Sheets API write error.
-  Unanswered questions are skipped and left unchanged. Never write to a guessed or
-  hard-coded coordinate.
+## Queue and Ranking
 
-## Socket.IO Events
+- A single worker processes entries by increasing sequence.
+- It ignores duplicate student+question entries.
+- Core `judgedAtNs = receivedAtNs`; optional fairness delay is out of core scope.
+- Sort first by judged nanoseconds; for equal times, lower sequence first.
+- Student-facing background invalidation returns `未計入：<reason>` and permanently locks that
+  student/question.
+- Running rank is provisional. Close/settlement stops receipt and drains before confirmation.
 
-| Direction | Event | Data purpose | Audience/privacy |
-|---|---|---|---|
-| Client → Server | `activity:join` | Join after invite-code and group validation | Server validates activity, invite code, display name, and selected group |
-| Client → Server | `teacher:activity-stage` | Request start or end | Authorized teacher only; server persists before broadcast |
-| Client → Server | `teacher:question-state` | Request `Open` or `Closed` | Authorized teacher only; questions initially Closed |
-| Server → Client | `activity:stage-changed` | Committed activity stage | All joined participants |
-| Server → Client | `question:state-changed` | Committed question state | All joined participants |
-| Server → Teacher | `teacher:submission-received` | New accepted answer, group, question, winner status | Teacher only; emitted after SQLite commit |
-| Server → Submitting group | `group:submission-status` | Accepted status for that group's answer | Members of submitting group only; no other group answer or winner identity |
-| Server → Client | `results:available` | Final result notification/data | After activity end; student results may contain all groups' answers |
-| Server → Requester | `operation:error` | Actionable failure code/message | Requesting client only |
+## Privacy and Results
 
-Clients MUST NOT publish authoritative stage, group, acceptance, or winner state.
-Socket.IO commands use the same server-side validation and SQLite transaction rules
-as HTTP. The server broadcasts stage changes to all participants. A teacher sees
-every new accepted answer live, while students do not see competitor answer content
-or winner identity until the activity ends.
+- Before settlement, a student receives only its own submitted/closed/invalid/locked state.
+- No student event contains other students' answers or other groups' answers.
+- Settlement broadcasts that all questions are Settled.
+- Student results list every confirmed question winner as `學號・組別`.
+- Student results also indicate whether the caller's group won that question.
+- Teacher receives rank, student ID, group and answer.
 
-## Google Sheets Boundaries
+## Realtime Aggregation
 
-- Import and write-back use the original spreadsheet identifier and scan every
-  worksheet; worksheet names are not fixed.
-- Discover the question/answer columns from the 「題號」 / 「作答」 header and rows
-  from numeric question starts and text-bearing question-content rows.
-- Single-question template is supported. A question-set template MUST fail with
-  「題組範本尚未支援」 and MUST NOT be written.
-- The `AnswerLocation` model supports multiple locations per question and records
-  question number, subIndex, sheetName, row, column, merged status, and placeholder
-  text for future question-set support.
-- For a future supported subquestion, preserve its label such as 「（1）」 and append
-  the answer after it. In this release, no question-set answer is written.
-- Use `RAW` input mode for writes.
-- Google API credentials are read from `.env`, which must be excluded by
-  `.gitignore`.
-- PDF/Word processing, OCR, local file uploads, and document export are not
-  supported.
+Socket.IO stage and result events:
 
+| Direction | Event | Data |
+|---|---|---|
+| Client → Server | `teacher:login` | Authenticated session/token context |
+| Client → Server | `student:login` | studentId, groupName |
+| Client → Server | `teacher:question-state` | questionNumber, Open/Closed |
+| Client → Server | `student:submit` | questionNumber, answerText |
+| Server → Client | `activity:stage-changed` | Preparing/Running/Settled |
+| Server → Client | `question:state-changed` | questionNumber, Closed/Open |
+| Server → Student | `student:submission-status` | own Submitted/Closed/Invalid and lock state |
+| Server → Teacher | `teacher:ranking` | aggregated rank rows at 300 ms intervals |
+| Server → Client | `settlement:available` | confirmed winners and own-group status |
+| Server → Requester | `operation:error` | explicit reason |
+
+Reconnect returns server-restored activity stage, question states and the caller's
+submitted answer/lock state.
+
+## Teacher Settlement
+
+- `POST /api/activities/settle`
+- Server:
+  1. Close all Open questions.
+  2. Reject any later receipt.
+  3. Drain queue.
+  4. Confirm ranking.
+  5. Broadcast settlement.
+
+## Write-back
+
+- `POST /api/activities/write-back`
+- Teacher-only and settlement-completed only.
+- Rescan every worksheet for `題號` / `作答`; do not accept caller coordinates.
+- Resolve merged ranges to top-left.
+- Preserve placeholder text where applicable; in the core single-question template blank
+  answer cells receive the winner answer directly.
+- Batch update with `spreadsheets.values.batchUpdate`, `RAW`.
+- Queue state: `Writing`, `Completed`, `Failed`.
+- Retry a failed write at most three times with increasing delay.
+- Unanswered questions remain unchanged.
+
+## Google Sheets and Security Boundaries
+
+- Credentials are loaded from `.env`.
+- `credentials.json`, service-account key files, `.env` and `secrets/` are not committed.
+- No fixed sheet name or cell coordinate is authoritative.
+- PDF/Word/OCR and local document upload are not supported.

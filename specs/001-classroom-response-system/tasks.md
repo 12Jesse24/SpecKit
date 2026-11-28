@@ -4,187 +4,186 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 # Tasks: Classroom Guided Notes Quick Response
 
-**Input**: Design documents from `specs/001-classroom-response-system/`
+**Input**: `spec.md`, `plan.md`, `data-model.md`, `contracts/activity-contract.md`, `research.md`, `quickstart.md`, and `diagrams/*.puml`/`*.png`
 
-**Prerequisites**: `plan.md`, `spec.md`, `data-model.md`, `contracts/activity-contract.md`, `research.md`, `quickstart.md`, and reviewed diagrams under `diagrams/`
-
-**Tests**: Test tasks are included for the requested two-workbook single-question import check and for the primary functional, concurrency, privacy, and write-back behaviors required by the specification and project constitution.
-
-**Organization**: Tasks are grouped by the four P1 user stories. Story phases are ordered as a runnable vertical demo: import/create/control, join, submit/live updates, then end/results/write-back.
-
-## Path Conventions
-
-- Web client: `apps/web/src/`
-- Express and Socket.IO server: `apps/server/src/`
-- Shared TypeScript types: `packages/shared/src/`
-- Server tests and mock Google Sheets workbooks: `apps/server/test/`
-- Diagrams: `diagrams/`
-- Feature design documents: `specs/001-classroom-response-system/`
+**Tests**: Implement test-first tasks for authentication, import, reconnect, receive/queue/ranking, privacy, settlement, write-back, and the F-18 stress script.
 
 ## Phase 1: Setup
 
-**Purpose**: Establish the planned workspace and preserve the Diagram First and credential-handling gates.
-
-- [ ] T001 Configure the root npm workspace, development scripts, and TypeScript project references for `apps/web/`, `apps/server/`, and `packages/shared/` in `package.json`, `apps/web/package.json`, `apps/server/package.json`, `packages/shared/package.json`, and the corresponding `tsconfig.json` files. Depends on: none.
-- [ ] T002 Review `diagrams/class.puml`, `diagrams/class.png`, `diagrams/component.puml`, `diagrams/component.png`, `diagrams/sequence.puml`, and `diagrams/sequence.png` against `spec.md` and `plan.md`; verify each PNG reflects its PlantUML source and resolve any mismatch before application implementation starts. Depends on: none.
-- [ ] T003 Ensure `.gitignore` excludes `.env` and `secrets/`; update `.env.example` with placeholder-only settings including `GOOGLE_SERVICE_ACCOUNT_KEY_FILE=./secrets/service-account.json`, and verify no service-account key contents or real credential values are added to tracked files. Depends on: none.
-
----
+- [ ] T001 Create the npm workspace and TypeScript projects for `apps/web`, `apps/server`, and `packages/shared` in `package.json` and per-project `tsconfig.json` files.
+- [ ] T002 Add React/Vite dependencies in `apps/web/package.json`, Express/Socket.IO/SQLite dependencies in `apps/server/package.json`, and Vitest/Supertest dependencies in root or server test configuration.
+- [ ] T003 Review all six diagram artifacts against F-01–F-19 and verify `diagrams/class.puml`, `diagrams/component.puml`, `diagrams/sequence.puml` have matching current PNG files before implementation starts.
+- [ ] T004 [P] Add `.env.example` teacher, Google credential and test database placeholders in `.env.example`; no real credentials or test secrets.
+- [ ] T005 [P] Verify `.gitignore` excludes `.env`, `.env.*`, `secrets/`, `credentials.json`, and test database artifacts in `.gitignore`.
 
 ## Phase 2: Foundational
 
-**Purpose**: Complete shared persistence, runtime, configuration, and client communication prerequisites before the story slices.
+- [ ] T006 [P] Add shared domain types in `packages/shared/src/domain.ts`, including `Preparing|Running|Settled`, `Closed|Open`, submission states, and queue/write-back statuses from `data-model.md`.
+- [ ] T007 Create `apps/server/src/persistence/migrations/001_initial.sql` with data-model entities, including `Activity.stage`, `Question.state`, `Submission.studentId`, `Submission.groupName`, `Submission.questionNumber`, `Submission.receivedAtNs`, `Submission.sequence`, `Submission.judgedAtNs`, `Submission.acceptedState`, and `Submission.confirmedWinner`.
+- [ ] T008 Implement SQLite connection/migration setup and temporary test database support in `apps/server/src/persistence/database.ts` (F-18).
+- [ ] T009 [P] Implement typed repositories for activity, question, student, submission, queue, settlement and write-back in `apps/server/src/persistence/repositories/`.
+- [ ] T010 Implement Express, Socket.IO, structured error middleware and test server startup in `apps/server/src/app.ts`, `apps/server/src/server.ts`, and `apps/server/src/middleware/`.
+- [ ] T011 Implement environment loading and validation for `TEACHER_USERNAME`, `TEACHER_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_KEY_FILE`, and test server/database settings in `apps/server/src/config.ts` (F-01, F-19).
+- [ ] T012 [P] Create React HTTP and Socket.IO helpers with reconnect hooks in `apps/web/src/shared/api.ts` and `apps/web/src/shared/socket.ts` (F-16).
+- [ ] T013 Add Google service-account client and credential loader in `apps/server/src/guided-notes/google-sheets-client.ts` (F-17, F-19).
 
-- [ ] T004 Define shared TypeScript domain types and the initial SQLite migration in `packages/shared/src/domain.ts` and `apps/server/src/persistence/migrations/001_initial.sql`; follow `data-model.md` for `Activity.stage`, `GuidedNotes.templateType` and `GuidedNotes.importStatus`, `Question.questionNumber`, `Question.prompt` and `Question.state`, `AnswerLocation.questionNumber`, `AnswerLocation.subIndex`, `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, `AnswerLocation.isMerged` and `AnswerLocation.placeholderText`, `ActivityParticipant.displayName` and `ActivityParticipant.selectedGroup`, and `Submission.groupId`, `Submission.questionId`, `Submission.acceptanceSequence` and `Submission.isWinner` including their canonical enum, optionality, one-based-index, and uniqueness semantics. Depends on: T001.
-- [ ] T005 Implement SQLite initialization, migration execution, and typed repository primitives in `apps/server/src/persistence/database.ts` and `apps/server/src/persistence/repositories/`; enforce the `data-model.md` `Submission.groupId`/`Submission.questionId` uniqueness and at-most-one `Submission.isWinner` per question within database transactions. Depends on: T004.
-- [ ] T006 Create the Express application and Socket.IO server bootstrap, request validation/error middleware, and health route in `apps/server/src/app.ts`, `apps/server/src/server.ts`, and `apps/server/src/middleware/`; keep server startup usable with a temporary SQLite database for tests. Depends on: T001, T004, T005.
-- [ ] T007 Implement environment validation and a Google Sheets client in `apps/server/src/config.ts` and `apps/server/src/guided-notes/google-sheets-client.ts`; resolve the service-account key file path from `.env`, load the key from the ignored `secrets/` directory, and never place key contents in source, logs, requests, or `.env.example`. Depends on: T001, T003.
-- [ ] T008 Create typed HTTP and Socket.IO client helpers for the React application in `apps/web/src/shared/api-client.ts` and `apps/web/src/shared/socket-client.ts`; expose explicit server errors rather than success-shaped fallbacks. Depends on: T001, T004, T006.
+## Phase 3: US1 — Teacher Login, Guided Notes Import, and Question Control
 
----
+**Goal**: A teacher logs in, imports one supported Guided Notes template, creates the sole activity, and controls each question.
 
-## Phase 3: User Story 1 - Import Guided Notes and Prepare an Activity (Priority: P1)
+**Independent Test**: Reject unauthenticated teacher operations, import two differently located sheets, confirm old-record clearing, and open/close individual questions.
 
-**Goal**: A teacher imports a supported single-question Guided Notes workbook, creates an activity, and manually opens or closes questions.
+- [ ] T014 [P] [US1] Add teacher login and authorization contract tests in `apps/server/test/auth/teacher-auth.test.ts` (F-01).
+- [ ] T015 [US1] Implement teacher login and authenticated session middleware from `TEACHER_USERNAME`/`TEACHER_PASSWORD` in `apps/server/src/auth/teacher-auth.ts` and `apps/server/src/middleware/teacher-auth.ts` (F-01).
+- [ ] T016 [P] [US1] Add workbook scanner tests using two fixture sets with different worksheet names, headers and answer locations in `apps/server/test/guided-notes/import.test.ts` (F-04).
+- [ ] T017 [US1] Implement dynamic workbook scanning for every worksheet, `題號`/`作答` headers, numeric question rows, merged top-left locations and answer validation in `apps/server/src/guided-notes/workbook-scanner.ts` (F-04).
+- [ ] T018 [US1] Implement import API and old-current-activity confirmation/clearing in `apps/server/src/guided-notes/import-routes.ts` and `apps/server/src/activity/current-activity-service.ts` (F-04, F-27).
+- [ ] T019 [P] [US1] Add question-state contract tests in `apps/server/test/questions/question-state.test.ts` (F-05).
+- [ ] T020 [US1] Implement teacher-only question Open/Closed transitions in `apps/server/src/questions/question-service.ts` and `apps/server/src/questions/question-routes.ts`; every `Question.state` in `data-model.md` starts `Closed` (F-05).
+- [ ] T021 [US1] Implement teacher login/import/activity setup and question Open/Closed controls in `apps/web/src/teacher/` (F-01, F-04, F-05).
+- [ ] T022 [US1] Broadcast `activity:stage-changed` and `question:state-changed` only after authenticated committed changes in `apps/server/src/realtime/activity-events.ts` (F-16).
 
-**Independent Test**: Import two different single-question workbook fixtures with different worksheet names, header positions, question content, and answer locations; verify both are discovered by scanning rather than fixed coordinates. Then create and start an activity, confirm every question starts Closed, and open and close a question as the teacher.
+**Checkpoint**: Teacher authentication, two-sheet dynamic import, current-activity reset and selected-question controls work independently.
 
-### Tests and Implementation
+## Phase 4: US2 — Student Login, Waiting, and Reconnect
 
-- [ ] T009 [P] [US1] Add two distinct mock Guided Notes workbook fixtures and import tests in `apps/server/test/fixtures/guided-notes/single-note-a.json`, `apps/server/test/fixtures/guided-notes/single-note-b.json`, and `apps/server/test/guided-notes/import.test.ts`; cover dynamic worksheet/header/column discovery, single-question answer locations, merged-cell metadata, missing header, duplicate or non-consecutive question numbers, count mismatch, and explicit question-set rejection. Depends on: T001, T004.
-- [ ] T010 [US1] Implement workbook-wide header scanning, numeric question-start detection, text-bearing answer-row discovery, merge resolution, continuous-number/count validation, and explicit `題組範本尚未支援` rejection in `apps/server/src/guided-notes/workbook-scanner.ts` and `apps/server/src/guided-notes/guided-notes-service.ts`; satisfy T009 without assuming worksheet names or cell coordinates. Depends on: T007, T009.
-- [ ] T011 [US1] Implement `POST /api/guided-notes/import` with request validation, scanned question/location response, and actionable error mapping in `apps/server/src/guided-notes/guided-notes-routes.ts` and `apps/server/src/app.ts`; do not create a writable activity for invalid or unsupported workbooks. Depends on: T006, T010.
-- [ ] T012 [US1] Implement activity creation from a successful import, invite-code generation, teacher-selected group choices, question creation with initial Closed state, and the teacher's Preparing-to-Running transition in `apps/server/src/activity/activity-service.ts` and `apps/server/src/activity/activity-routes.ts`; broadcast the committed start stage and test initial state/start behavior in `apps/server/test/activity/create-and-start.test.ts`. Follow `data-model.md` for `Activity.stage`, `Question.state`, and `Group.activity`/`Group.name`. Depends on: T005, T011.
-- [ ] T013 [US1] Build the teacher Guided Notes import, activity-creation, and start flow, including question-number confirmation with optional prompts and visible import errors, in `apps/web/src/teacher/GuidedNotesImportPage.tsx` and `apps/web/src/teacher/ActivitySetupPage.tsx`. Depends on: T008, T011, T012.
-- [ ] T014 [US1] Implement teacher-authorized question state changes between Closed and Open, persist the change before broadcasting `question:state-changed`, and reject changes for unknown or Ended activities in `apps/server/src/questions/question-service.ts` and `apps/server/src/questions/question-routes.ts`. Depends on: T006, T012.
-- [ ] T015 [US1] Add teacher controls to manually open and close each question and display its committed state in `apps/web/src/teacher/QuestionControls.tsx`; verify initial Closed state and both transitions. Depends on: T013, T014.
+**Goal**: A student enters student ID and group text, waits for release, reconnects, and cannot change group.
 
-**Checkpoint**: Import, create, and operate a teacher activity before proceeding to student joining.
+**Independent Test**: Normalize ` 115522000 ` and ` g1 `, reconnect with matching and mismatching groups, and verify waiting/status restoration.
 
----
+- [ ] T023 [P] [US2] Add student login/reconnect tests in `apps/server/test/students/student-login.test.ts` (F-02, F-03, F-16).
+- [ ] T024 [US2] Implement trim-plus-uppercase normalization and group-lock persistence for `Student.studentId` and `Student.groupName` in `apps/server/src/students/student-service.ts` (F-02, F-03).
+- [ ] T025 [US2] Implement `POST /api/students/login` and explicit mismatch/blank validation in `apps/server/src/students/student-routes.ts` (F-02, F-03).
+- [ ] T026 [US2] Implement reconnect state restoration for activity stage, question states, own submissions and lock state in `apps/server/src/students/reconnect-service.ts` (F-16).
+- [ ] T027 [US2] Implement login/wait/reconnect UI and `等待老師發布題目` state in `apps/web/src/student/` (F-02, F-03, F-16).
+- [ ] T028 [P] [US2] Add stage/reconnect Socket.IO integration tests in `apps/server/test/realtime/reconnect.test.ts` (F-16).
 
-## Phase 4: User Story 2 - Join and Choose a Group (Priority: P1)
+**Checkpoint**: Students normalize identity, reconnect safely, cannot switch group, and restore server stage/state.
 
-**Goal**: A student joins a prepared activity with its invite code and display name, then selects a group without a preloaded roster.
+## Phase 5: US3 — Submission Receive, Queue, Ranking, and Privacy
 
-**Independent Test**: With a prepared activity, join using a valid invite code and selected group, verify the participant and synchronized current stage, then verify invalid codes and missing/invalid join inputs are explicitly rejected.
+**Goal**: Implement the receive-first submission pipeline, per-student uniqueness, worker ranking and settlement-before-privacy.
 
-### Tests and Implementation
+**Independent Test**: Submit closed/open answers, retry duplicate keys, race submissions, verify tie-breaking and confirm no competing student answer is sent before settlement.
 
-- [ ] T016 [P] [US2] Add join API tests for valid invite code/display name/group selection and invalid code or missing join data in `apps/server/test/activity/join.test.ts`; assert no roster lookup is required and failed joins do not create participants. Depends on: T001, T012.
-- [ ] T017 [US2] Implement participant join validation and persistence in `apps/server/src/activity/join-service.ts` and `apps/server/src/activity/join-routes.ts`; enforce `data-model.md` `ActivityParticipant.displayName`, `ActivityParticipant.selectedGroup`, and `Group.activity` membership rules and return only the joining student's permitted activity data. Depends on: T005, T006, T016.
-- [ ] T018 [US2] Build the student invite-code, display-name, and group-selection flow in `apps/web/src/student/JoinActivityPage.tsx`; render explicit join errors and subscribe to the current synchronized activity/question stages after joining. Depends on: T008, T017.
+- [ ] T029 [P] [US3] Add HTTP/Socket submit contract tests in `apps/server/test/submissions/submit.test.ts` (F-06, F-07, F-09).
+- [ ] T030 [US3] Implement the student submit UI precheck, lock state, `傳送中`, `已送出`, `已截止`, and invalid permanent lock in `apps/web/src/student/AnswerForm.tsx` (F-07, F-08).
+- [ ] T031 [US3] Implement automatic submit retry using the same student ID and question number until a reply is received in `apps/web/src/shared/retry.ts` and `apps/web/src/student/AnswerForm.tsx` (F-08).
+- [ ] T032 [US3] Implement receipt-time capture and monotonic sequence in `apps/server/src/submissions/receipt.ts`; both must occur before the first await (F-09).
+- [ ] T033 [US3] Implement Open/Closed receive branching, immediate `已送出`/`已截止`, and queue enqueue in `apps/server/src/submissions/submit-routes.ts` and `apps/server/src/submissions/receive-service.ts` (F-09).
+- [ ] T034 [US3] Implement the in-memory submission queue in `apps/server/src/submissions/submission-queue.ts`, preserving sequence order (F-09, F-10).
+- [ ] T035 [P] [US3] Add worker/concurrency tests for duplicate `(studentId, questionNumber)`, sequence continuity and equal-time tie-breaking in `apps/server/test/submissions/worker.test.ts` (F-06, F-10, F-11).
+- [ ] T036 [US3] Implement the single worker and duplicate-key first-record logic in `apps/server/src/submissions/submission-worker.ts` (F-10).
+- [ ] T037 [US3] Persist `Submission.receivedAtNs`, `Submission.sequence`, `Submission.judgedAtNs`, `Submission.acceptedState`, and `Submission.invalidReason` according to `data-model.md` in `apps/server/src/submissions/submission-repository.ts` (F-10).
+- [ ] T038 [US3] Implement core ranking with `judgedAtNs = receivedAtNs`, compare lower sequence on equal time, and provisional/confirmed winner derivation in `apps/server/src/submissions/ranking-service.ts` (F-11).
+- [ ] T039 [P] [US3] Add privacy tests proving student events contain only own state before settlement in `apps/server/test/realtime/privacy.test.ts` (F-12).
+- [ ] T040 [US3] Filter all Socket.IO student submissions and ranking events so other student/group answers are never emitted before settlement in `apps/server/src/realtime/privacy-filter.ts` (F-12).
+- [ ] T041 [US3] Implement queue drain and stop-receipt utilities used by close/settlement in `apps/server/src/submissions/queue-drain.ts` (F-11).
 
-**Checkpoint**: A student can join the activity created in User Story 1 and see the same current stages as other clients.
+**Checkpoint**: Open/Closed receipt, idempotent duplicate handling, worker ranking and pre-settlement privacy work end to end.
 
----
+## Phase 6: US4 — Teacher Live Ranking and 300ms Aggregation
 
-## Phase 5: User Story 3 - Submit Group Answers and Determine the Winner (Priority: P1)
+**Goal**: The teacher sees provisional answer ranks without every submission causing a push.
 
-**Goal**: A joined group submits once per open question, the first accepted group is the sole winner, and the teacher sees accepted submissions live without exposing other groups' answers to students.
+**Independent Test**: Feed submissions rapidly and verify teacher rows contain rank/student/group/answer and pushes occur approximately every 300 ms.
 
-**Independent Test**: Open a question in a Running activity, submit concurrently from different groups and twice from one group, and verify independent group acceptance, explicit same-group duplicate rejection, exactly one transaction-selected winner, live teacher updates, and no competing answer in student events.
+- [ ] T042 [P] [US4] Add aggregation tests in `apps/server/test/realtime/ranking-aggregation.test.ts` (F-13, F-14).
+- [ ] T043 [US4] Implement a 300 ms teacher ranking aggregator in `apps/server/src/realtime/ranking-aggregator.ts` (F-14).
+- [ ] T044 [US4] Add authenticated `teacher:ranking` Socket.IO emission containing rank, student ID, group and answer in `apps/server/src/realtime/ranking-events.ts` (F-13).
+- [ ] T045 [US4] Implement the teacher live-ranking panel in `apps/web/src/teacher/LiveRanking.tsx` (F-13).
+- [ ] T046 [US4] Add a Socket.IO integration test proving the teacher sees aggregated answers but not individual push-per-submit behavior in `apps/server/test/realtime/ranking.integration.test.ts` (F-13, F-14).
 
-### Tests and Implementation
+**Checkpoint**: Teacher live view updates in bounded 300 ms batches with rank, identity, group and answer.
 
-- [ ] T019 [P] [US3] Add SQLite concurrency tests in `apps/server/test/submissions/submission-concurrency.test.ts` using a temporary database; verify one accepted submission per group/question, independent submissions across groups, one winner per question, and explicit rejection of same-group duplicates. Depends on: T005, T014, T017.
-- [ ] T020 [US3] Implement the submission service and HTTP route in `apps/server/src/submissions/submission-service.ts` and `apps/server/src/submissions/submission-routes.ts`; in one SQLite transaction validate Running/Open eligibility and group membership, insert only the group's first answer, assign a winner only if absent, and return explicit rejection errors. Follow `data-model.md` for `Submission.groupId`, `Submission.questionId`, `Submission.acceptanceSequence`, and `Submission.isWinner`. Depends on: T005, T014, T017, T019.
-- [ ] T021 [P] [US3] Add realtime privacy tests in `apps/server/test/realtime/submission-privacy.test.ts`; assert committed accepted answers reach the teacher, only the submitting group receives its own answer/status, and other groups receive no answer content or winner identity before activity end. Depends on: T006, T020.
-- [ ] T022 [US3] Implement post-commit Socket.IO submission notifications and role/group audience filtering in `apps/server/src/realtime/submission-events.ts` and `apps/server/src/realtime/socket-gateway.ts`; emit `teacher:submission-received` to the teacher and `group:submission-status` only to the submitting group. Depends on: T006, T020, T021.
-- [ ] T023 [P] [US3] Build the student answer form and submission/duplicate feedback in `apps/web/src/student/AnswerSubmission.tsx`; submit only for the joined group and display that group's status without rendering other groups' answers. Depends on: T018, T022.
-- [ ] T024 [P] [US3] Build the teacher live submission list and per-group status in `apps/web/src/teacher/LiveSubmissions.tsx`; append accepted submission events immediately and show answer/winner data only in the teacher view. Depends on: T013, T022.
+## Phase 7: US5 — Settlement and Student Results
 
-**Checkpoint**: Concurrent submissions are transactionally settled and live updates preserve student answer privacy.
+**Goal**: Settlement closes open questions, stops receipt, drains the queue, confirms winners and reveals student results.
 
----
+**Independent Test**: Settle with open and queued work, verify no post-settlement receipt, final first place and own-group win state.
 
-## Phase 6: User Story 4 - End, View Results, and Write Back Winning Answers (Priority: P1)
+- [ ] T047 [P] [US5] Add settlement contract tests in `apps/server/test/activity/settlement.test.ts` (F-15).
+- [ ] T048 [US5] Implement the settlement service to close open questions, stop receipt and drain `SubmissionQueue` before `Settlement.stage` becomes `Settled` in `apps/server/src/activity/settlement-service.ts` (F-15).
+- [ ] T049 [US5] Implement `POST /api/activities/settle` with teacher authorization and settled-state persistence in `apps/server/src/activity/settlement-routes.ts` (F-15).
+- [ ] T050 [US5] Broadcast settled winners and own-group win state in `apps/server/src/realtime/settlement-events.ts` (F-15).
+- [ ] T051 [US5] Implement the teacher settlement control and student settlement result UI in `apps/web/src/teacher/Settlement.tsx` and `apps/web/src/student/SettlementResult.tsx` (F-15).
+- [ ] T052 [P] [US5] Add privacy/result tests proving no settled state reaches students before settlement and no post-settlement reject loopholes exist in `apps/server/test/realtime/settlement.test.ts` (F-12, F-15).
 
-**Goal**: The teacher ends the activity, all clients synchronize the Ended stage, students can view final results, and winning answers are written to the original Google Sheet.
+**Checkpoint**: Queue-drained, confirmed settlement reveals only first-place and own-group outcome.
 
-**Independent Test**: End an activity after submissions; verify no further submissions are accepted, students can view final results, and winning answers are written to the original single-question workbook after rescanning, using merged-range top-left cells and RAW input mode.
+## Phase 8: US6 — Google Sheets Batch Write-back
 
-### Tests and Implementation
+**Goal**: After settlement, queue and batch first-place answers to the original Guided Notes with RAW writes and bounded retries.
 
-- [ ] T025 [P] [US4] Add end-stage and results access tests in `apps/server/test/activity/end-and-results.test.ts`; verify Ended is broadcast, further submissions are rejected, results become visible to students only after end, and teacher results include submissions and winners. Depends on: T020, T022.
-- [ ] T026 [US4] Implement teacher activity ending and role-appropriate results retrieval in `apps/server/src/activity/activity-service.ts`, `apps/server/src/activity/activity-routes.ts`, and `apps/server/src/activity/results-routes.ts`; persist and broadcast Ended before returning results, reject post-end submissions, and enforce the `Activity.stage` visibility rules in `data-model.md`. Depends on: T006, T020, T025.
-- [ ] T027 [P] [US4] Add write-back tests in `apps/server/test/guided-notes/write-back.test.ts` using mock Sheets responses; verify workbook-wide rescan, changed table positions, merged-cell top-left writes, RAW mode, unanswered-cell preservation, and that unsupported question-set detection performs zero writes. Depends on: T007, T010, T026.
-- [ ] T028 [US4] Implement original-Sheet write-back in `apps/server/src/guided-notes/write-back-service.ts` and `apps/server/src/guided-notes/write-back-routes.ts`; require an Ended activity, rescan all worksheets, resolve current answer locations, write winners only to merged-range top-left cells with RAW mode, and abort unsupported question-set layouts before any write. Depends on: T007, T010, T026, T027.
-- [ ] T029 [US4] Build the teacher results and write-back controls plus the student final-results view in `apps/web/src/teacher/ActivityResults.tsx` and `apps/web/src/student/ActivityResults.tsx`; show actionable write-back success/errors and gate student results until Ended. Depends on: T024, T026, T028.
+**Independent Test**: Use two differently located worksheets and mock/real test Sheets; verify rescan, merged top-left writes, RAW, queued status and retry limit.
 
-**Checkpoint**: The complete classroom demo flow is available from import through original-Sheet write-back.
+- [ ] T053 [P] [US6] Add write-back contract tests using two test Guided Notes with different locations in `apps/server/test/guided-notes/write-back.test.ts` (F-17, F-19).
+- [ ] T054 [US6] Implement settlement-gated write-back job creation and `WriteBackJob.status` transitions in `apps/server/src/guided-notes/write-back-service.ts` (F-17).
+- [ ] T055 [US6] Implement workbook rescan and dynamic answer-location resolution for `AnswerLocation.sheetName`, `row`, `column`, `isMerged`, and `placeholderText` in `apps/server/src/guided-notes/write-back-resolver.ts` (F-17).
+- [ ] T056 [US6] Implement one `spreadsheets.values.batchUpdate` call with RAW mode in `apps/server/src/guided-notes/batch-update.ts` (F-17).
+- [ ] T057 [US6] Implement write-back queue, three-attempt maximum and increasing retry delay in `apps/server/src/guided-notes/write-back-worker.ts` (F-17).
+- [ ] T058 [US6] Implement `POST /api/activities/write-back` and UI statuses `Writing`, `Completed`, `Failed` in `apps/server/src/guided-notes/write-back-routes.ts` and `apps/web/src/teacher/WriteBack.tsx` (F-17).
+- [ ] T059 [P] [US6] Add Sheets integration tests verifying no fixed sheet name/cell/row/column is accepted from callers and credentials stay out of repository logs in `apps/server/test/guided-notes/write-back-security.test.ts` (F-17, F-19).
 
----
+**Checkpoint**: Only settlement-completed winners are batch-written to freshly scanned locations, with bounded retry/status feedback.
 
-## Phase 7: Polish and Cross-Cutting Concerns
+## Phase 9: US7 — F-18 Pressure Test
 
-**Purpose**: Make the integrated demo reproducible and document safe local credential setup.
+**Goal**: Provide repeatable test-server/test-database pressure validation.
 
-- [ ] T030 Write `README.md` with Node.js/npm prerequisites, install and start commands, `.env` setup, the `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` path to a service-account JSON kept under ignored `secrets/`, Google Sheet sharing/configuration steps, teacher/student demo steps, and a warning never to commit credentials. Depends on: T003, T007, T029.
-- [ ] T031 Add a runnable end-to-end acceptance test in `apps/server/test/integration/classroom-demo.test.ts` that exercises import, activity creation, student join/group selection, teacher open/close, group submission and live teacher visibility, activity end, student results, and mocked Google Sheets RAW write-back. Depends on: T015, T018, T023, T024, T029.
+**Independent Test**: Run `npm run test:stress` and verify 100 generated students, 3-second long-answer burst, continuous unique sequence and correct rank.
 
----
+- [ ] T060 [P] [US7] Add `scripts/stress-test/` generated virtual student and group identities, using no external data, in `scripts/stress-test/generate-load.js` (F-18).
+- [ ] T061 [US7] Implement approximately 2000-character same-question submission burst and test-server/test-database selection in `scripts/stress-test/run.js` (F-18).
+- [ ] T062 [US7] Add sequence, no-missing-record and rank/tie-break assertions to `scripts/stress-test/verify.js` (F-18).
+- [ ] T063 [US7] Add `test:stress` npm script and test environment safeguards in `package.json`, `.env.example`, and `scripts/stress-test/config.js` (F-18).
 
-## Phase 8: Optional Post-Demo Scope
+**Checkpoint**: `npm run test:stress` is repeatable and touches no formal server/database data.
 
-**Purpose**: Defer optional features until the P1 demo is complete. These tasks define missing requirements and update design artifacts before any optional implementation is scheduled.
+## Phase 10: Polish
 
-- [ ] T032 OPTIONAL: Define acceptance criteria and API/UI behavior for importing and submitting multiple subquestion answers, preserving `AnswerLocation.subIndex` and `AnswerLocation.placeholderText`, and safe write-back; update `spec.md`, `data-model.md`, `contracts/activity-contract.md`, and affected `.puml`/`.png` diagrams while keeping the current unsupported-template rejection until implementation is approved. Depends on: T031.
-- [ ] T033 OPTIONAL: Decide whether the requested CSV capability is import or export, define its data columns, access rules, and validation/errors, then document the accepted scope in `spec.md` and `contracts/` before creating implementation tasks. Depends on: T031.
-- [ ] T034 OPTIONAL: Define the meaning and observable rules of fair ranking, including how ties and the existing first-accepted winner rule interact; document the approved behavior in `spec.md`, `data-model.md`, `contracts/activity-contract.md`, and affected diagrams before creating implementation tasks. Depends on: T031.
+- [ ] T064 Write `README.md` with prerequisites, `.env` setup for `TEACHER_USERNAME`, `TEACHER_PASSWORD`, Google service-account key path, test server/database setup, startup commands and credential exclusion warnings (F-01, F-19).
+- [ ] T065 Add manual demo/test recording in `docs/manual-test-record.md`, covering F-01/F-04/F-05 import and login, F-02/F-03/F-16 reconnect, F-13/F-14 live rank, F-15 settlement and F-17 write-back.
+- [ ] T066 Run quickstart scenarios and document pass/fail evidence for F-01–F-19 in `specs/001-classroom-response-system/quickstart.md` and `docs/manual-test-record.md`.
 
----
+## Phase 11: Optional — Do Not Implement Without Approval
 
-## Dependencies and Execution Order
+- [ ] T067 OPTIONAL [F-25] Define CSV export acceptance only; if implemented later, use exact function-table columns and allow export only after settlement. Do not create implementation code yet.
+- [ ] T068 OPTIONAL [F-28] Define draft-preservation requirements and interaction behavior; no implementation or default assumption yet.
+- [ ] T069 OPTIONAL [F-21] Define countdown mode options and server-time behavior; no implementation or default assumption yet.
+- [ ] T070 OPTIONAL [F-20] Define question-set import/submission/write-back acceptance and data shape; keep `題組範本尚未支援` unless explicitly approved.
+- [ ] T071 OPTIONAL [F-22] Define scoreboard requirements and confirmed-first-only scoring; no implementation assumptions.
+- [ ] T072 OPTIONAL [F-23] Define fairness-delay settings and tie/settlement behavior; no implementation assumptions.
+- [ ] T073 OPTIONAL [F-24] Define teacher rejection/replacement and reversal workflows; no implementation assumptions.
+- [ ] T074 OPTIONAL [F-26] Define per-question reveal control and hidden-state behavior; no implementation assumptions.
 
-### Phase Dependencies
+## Dependencies
 
-- **Setup (Phase 1)**: T001, T002, and T003 have no prerequisites. T002 is a blocking review gate before application implementation.
-- **Foundational (Phase 2)**: Depends on the workspace and credential setup as listed per task; all foundational tasks must be complete before user-story implementation.
-- **User Stories (Phases 3-6)**: Ordered by the demo path and explicit task dependencies: US1 → US2 → US3 → US4. These stories are deliberately not parallelized because each later slice consumes the activity/participants/submissions from the earlier slice.
-- **Polish (Phase 7)**: Depends on the completed demo path.
-- **Optional (Phase 8)**: Depends on the demo acceptance flow; optional requirements must be approved before implementation work is added.
+- T001–T013 foundational setup; T003/T011/T013 must preserve the Diagram First and secret-isolation gates.
+- US1 depends on T006–T013.
+- US2 depends on T010–T012 and US1 activity state.
+- US3 depends on T024–T028 and T032 receive foundation.
+- US4 depends on US3 queue/ranking and T010 Socket.IO.
+- US5 depends on US3 queue drain and US4 aggregator.
+- US6 depends on US5 settlement and T013 Google client.
+- US7 depends on US3 receive/queue plus test server/database from T008/T010.
+- Polish depends on US1–US7; optional tasks remain independent and explicitly unapproved.
 
-### User Story Dependencies
+## Parallel Opportunities
 
-- **US1 (P1)**: Starts after foundational tasks; provides the imported Guided Notes, activity, groups, and question controls.
-- **US2 (P1)**: Depends on US1's created activity and group choices.
-- **US3 (P1)**: Depends on US1's open-question controls and US2's joined group membership.
-- **US4 (P1)**: Depends on US3's accepted submissions and realtime behavior.
-
-### Parallel Opportunities
-
-- Setup tasks T001-T003 can run independently; T002 must still be completed before implementation.
-- After shared prerequisites, T009 import fixtures/tests can be prepared independently from T007 credential configuration.
-- T016 join tests can be prepared independently from US1 teacher UI work once the activity API shape is stable.
-- Within US3, T019 concurrency tests and T021 privacy tests cover separate files and can be authored in parallel after their stated prerequisites.
-- T023 student submission UI and T024 teacher live view use separate files and can be implemented in parallel after T022.
-- Optional definition tasks T032-T034 concern separate scopes and may be discussed in parallel after T031.
-
-### Parallel Example: User Story 3
-
-```text
-After T022 is ready:
-Task: T023 Build student submission UI in apps/web/src/student/AnswerSubmission.tsx
-Task: T024 Build teacher live submission UI in apps/web/src/teacher/LiveSubmissions.tsx
-```
+- T004 and T005 can run in parallel after setup.
+- T006, T009 and T012 can run in parallel once project structure exists.
+- Within US1, T014/T016/T019 are independent test-authoring tasks.
+- Within US3, T029, T035 and T039 can be authored in parallel.
+- T042 and T047 can be authored independently for US4 and US5 after foundation.
+- T053 and T060 can be started in parallel in US6 and US7.
 
 ## Implementation Strategy
 
-### MVP First
+### MVP
 
-1. Complete Setup and Foundational tasks, including the diagram review and safe credential configuration.
-2. Complete US1 so the teacher can import, create an activity, and open/close questions.
-3. Continue the vertical demo in order through US2, US3, and US4; the minimum complete classroom demonstration is the full P1 flow ending in Google Sheets write-back.
-4. Run T031 and use `README.md` to reproduce the demo.
-5. Stop before Phase 8 unless optional requirements are explicitly approved.
+Complete Setup and Foundational, then US1→US2→US3; this yields teacher import/control and student receipt/ranking core. Continue US4→US5→US6, then US7 before Polish.
 
-### Incremental Delivery
+### Optional
 
-1. Setup + Foundational → runnable client/server/database and safe Sheets configuration.
-2. US1 → import and teacher activity/question controls.
-3. US2 → student invite-code join and group choice.
-4. US3 → one answer per group/question, transaction-selected winner, and privacy-filtered live updates.
-5. US4 → end, results, and RAW write-back to the original workbook.
-6. Polish → documented local startup and one integrated acceptance test.
-7. Optional phase → define and approve question-set, CSV, or fair-ranking behavior before implementation.
+Do not schedule Optional tasks until core stories pass and the corresponding requirements are explicitly confirmed.

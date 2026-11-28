@@ -1,79 +1,54 @@
 # Phase 0 Research
 
-## Decision: Local TypeScript web application
+## Decision: Server-received submission order
 
-**Decision**: Use React + Vite + TypeScript for the browser client and Express +
-TypeScript for the server.
+At receive time, the server captures `process.hrtime.bigint()` and an increasing sequence
+before the first await. Open questions enqueue and return `已送出`; Closed questions return
+`已截止`. SQLite persists records but does not independently decide first arrival.
 
-**Rationale**: This supports one teacher interface, one student interface, and a
-local classroom demonstration without deployment coordination.
+Core judgment time equals receipt time. Equal judgment times sort by lower sequence.
 
-**Alternatives considered**: Native mobile clients and separately deployed
-microservices are outside the requested scope.
+## Decision: Student identity
 
-## Decision: Socket.IO for synchronized activity stages
+Students log in with normalized student ID and group text. Both are trim and uppercase.
+A repeated student ID is reconnect and retains submission/lock state. A different group
+is rejected and cannot change the original group.
 
-**Decision**: Use Socket.IO to distribute committed activity/question stage changes,
-teacher submission notifications, and privacy-filtered group status.
+## Decision: Single worker and deduplication
 
-**Rationale**: All connected clients can see the same stage in a local simulation.
-The server remains authoritative; clients cannot assign the winner.
+A single background worker consumes queue entries in sequence order. The worker ignores
+duplicate `(studentId, questionNumber)` keys, retaining the first worker-valid record.
 
-**Privacy rule**: The teacher receives new accepted submissions immediately.
-Before activity end, a student receives only their own group's status and answer;
-final results become visible after end.
+## Decision: Activity and settlement
 
-## Decision: SQLite transaction selects the winner
+Only one current activity exists. Importing a Guided Notes workbook creates a new activity
+after confirmation that older activity records will be cleared.
 
-**Decision**: Store activity, question, group, participant, Guided Notes metadata,
-answer locations, and submissions in SQLite. Accept at most one answer per
-group/question. Assign the first accepted group as the sole winner inside the same
-transaction.
+Stages are `Preparing`, `Running`, `Settled`; question states are `Closed`, `Open`.
+Settlement closes open questions, stops receive, drains queued records and confirms winners.
 
-**Rationale**: A transaction and unique constraints prevent same-group duplicates
-and multiple winners when submissions race. The committed transaction order is
-authoritative, not client time or socket arrival order.
+## Decision: Privacy and teacher aggregation
 
-**Alternatives considered**: In-memory locks and client-side timestamps do not
-provide durable database-enforced uniqueness.
+Before settlement, students receive only their own status. The server sends teacher ranking
+rows at approximately 300 ms intervals. Teacher rows include rank, student ID, group and
+answer. After settlement, students see confirmed winners and whether their own group won.
 
-## Decision: Scan all worksheet tables
+## Decision: Write-back
 
-**Decision**: Search every worksheet for a row containing both 「題號」 and
-「作答」, derive the columns from those headers, and find numeric question starts
-and text-bearing question rows below them. Worksheet names and coordinates are not
-fixed.
+Settlement unlocks teacher-triggered batch write-back. The server rescans all worksheets,
+uses RAW mode and merged top-left locations, batches with `spreadsheets.values.batchUpdate`,
+and retries failed jobs at most 3 times with increasing delay.
 
-**Rationale**: This matches the single-question Guided Notes format and allows the
-sheet/tab and table position to change. A single-question row has one answer
-location; its merged range resolves to the top-left cell.
+## Decision: Credentials
 
-**Validation**: Missing headers, duplicate or non-consecutive question numbers,
-question-count mismatch, and unsupported question-set layouts fail explicitly.
-Question-set imports return 「題組範本尚未支援」 and perform no writes.
+Teacher credentials come from `TEACHER_USERNAME` and `TEACHER_PASSWORD` in `.env`.
+Google credentials come from the configured service-account key file. `.env`,
+`credentials.json`, service-account keys and `secrets/` remain untracked.
 
-**Data model boundary**: Keep one-to-many `AnswerLocation` records per question
-with question number, optional subIndex, sheet name, row, column, merged state, and
-placeholder text. This preserves question-set subanswer structure while the
-question-set import/submission flow remains unsupported.
+## Removed or superseded decisions
 
-**Write-back**: The current single-question template writes a winning answer into
-its scanned answer cell; merged cells use their top-left cell. For future supported
-question-set answers, preserve labels such as 「（1）」 and append the answer.
-Use Google Sheets `RAW` input mode.
-
-## Decision: Credentials stay local
-
-**Decision**: Read Google Sheets API credentials from `.env` and exclude `.env` in
-the repository root `.gitignore`.
-
-**Rationale**: The integration needs credentials, but secrets must not be committed.
-Any example environment file contains names/placeholders only.
-
-## Decision: Scope exclusions
-
-PDF/Word import/export, OCR, preloaded student rosters/group matching, teacher
-correctness review, one-semester retention, audit events, and persisted activity
-snapshots are not part of this feature. The activity stage is Preparing, Running, or
-Ended; questions start Closed and are manually opened/closed by the teacher.
-
+- Invite codes and student-selected group lists were removed.
+- Display-name join identity was removed.
+- Per-group/per-question submission limits were removed.
+- SQLite transaction commit order is not the primary winner mechanism.
+- Semester retention, audit events and activity snapshots remain out of scope.

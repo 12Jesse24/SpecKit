@@ -6,73 +6,27 @@ skinparam shadowing false
 
 class Teacher {
   +id: Identifier
-  +displayName: String
+  +username: String
 }
 
 class Student {
-  +id: Identifier
-  +displayName: String
+  +studentId: String
+  +groupName: String
 }
 
 class Activity {
   +id: Identifier
-  +inviteCode: String
   +name: String
-  +stage: ActivityStage
+  +stage: Preparing|Running|Settled
   +createdAt: DateTime
-  +startedAt: DateTime
-  +endedAt: DateTime
-}
-
-enum ActivityStage {
-  Preparing
-  Running
-  Ended
-}
-
-class ActivityParticipation {
-  +id: Identifier
-  +displayName: String
-  +joinedAt: DateTime
-}
-
-class Group {
-  +id: Identifier
-  +name: String
-}
-
-class GuidedNotes {
-  +id: Identifier
-  +spreadsheetId: String
-  +templateType: GuidedNotesTemplate
-  +importStatus: ImportStatus
-}
-
-enum GuidedNotesTemplate {
-  SingleQuestion
-  QuestionSetAndSingleQuestion
-}
-
-enum ImportStatus {
-  Imported
-  MissingHeader
-  InvalidQuestionNumbers
-  CountMismatch
-  QuestionSetUnsupported
-  AccessError
+  +settledAt: DateTime?
 }
 
 class Question {
   +id: Identifier
   +questionNumber: Number
-  +prompt: String
-  +order: Number
-  +state: QuestionState
-}
-
-enum QuestionState {
-  Closed
-  Open
+  +prompt: String?
+  +state: Closed|Open
 }
 
 class AnswerLocation {
@@ -87,63 +41,87 @@ class AnswerLocation {
 
 class Submission {
   +id: Identifier
-  +answerContent: String
-  +acceptedAt: DateTime
-  +acceptanceSequence: Number
-  +isWinner: Boolean
+  +studentId: String
+  +groupName: String
+  +questionNumber: Number
+  +answerText: String
+  +receivedAtNs: Integer
+  +sequence: Integer
+  +judgedAtNs: Integer
+  +acceptedState: Queued|Submitted|Closed|Invalid
+  +invalidReason: String?
+  +confirmedWinner: Boolean
 }
 
-Teacher "1" -- "0..*" Activity : owns
+class SubmissionQueue {
+  +sequence: Integer
+  +submissionId: Identifier
+  +status: Pending|Processing|Done
+}
+
+class Settlement {
+  +activityId: Identifier
+  +settledAt: DateTime
+  +settledBy: Identifier
+}
+
+class WriteBackJob {
+  +id: Identifier
+  +status: Queued|Writing|Completed|Failed
+  +attemptCount: Number
+  +lastError: String?
+}
+
+class GuidedNotes {
+  +id: Identifier
+  +spreadsheetId: String
+  +templateType: SingleQuestion|QuestionSet
+  +importStatus: ImportStatus
+}
+
+Teacher "1" -- "1" Activity : owns current activity
 Activity "1" *-- "1" GuidedNotes : imports
 Activity "1" *-- "1..*" Question : contains
-Activity "1" *-- "1..*" Group : offers
-Activity "1" *-- "0..*" ActivityParticipation : joins
-Student "1" -- "0..*" ActivityParticipation : participates
-Group "1" -- "0..*" ActivityParticipation : selected by
 GuidedNotes "1" *-- "1..*" AnswerLocation : discovers
-Question "1" -- "1..*" AnswerLocation : has answer cells
+Question "1" -- "1..*" AnswerLocation : has cells
 Question "1" -- "0..*" Submission : receives
-Group "1" -- "0..*" Submission : submits
-ActivityParticipation "1" -- "0..*" Submission : submits as member
+Student "1" -- "0..*" Submission : submits
+Activity "1" *-- "0..*" SubmissionQueue : queues
+Activity "1" *-- "0..1" Settlement : settles
+Activity "1" *-- "0..*" WriteBackJob : write jobs
 
-note right of ActivityParticipation
-Join uses invite code, display name,
-and a student-selected group.
-No preloaded roster matching.
+note right of Activity
+Only one current activity.
+New import requires confirmation
+to clear existing records.
+No invite code or group roster.
 end note
 
-note right of Question
-Initial state is Closed.
-The teacher manually opens and closes
-each question.
+note right of Submission
+Unique key: (studentId, questionNumber).
+Same group members submit independently.
+Core judgedAtNs = receivedAtNs.
+Equal time sorts by smaller sequence.
+No SQLite commit order decides winner.
+end note
+
+note right of Student
+studentId and groupName are
+trimmed and uppercased.
+Same student ID reconnects;
+different group is rejected.
 end note
 
 note bottom of AnswerLocation
-Fields: questionNumber, subIndex, sheetName,
-row, column, isMerged, placeholderText.
-Single question: one location, empty subIndex.
-Question-set model: multiple locations per question.
+Scan 「題號」 / 「作答」 across worksheets.
+No fixed sheet name or cell coordinate.
+Merged writes use top-left and RAW.
+Question-set support remains optional.
 end note
 
-note bottom of GuidedNotes
-Scan all worksheets for 「題號」 / 「作答」.
-Single-question template is supported.
-Blank merged answers write to range top-left
-using RAW input mode.
-If a question-set layout is detected, return
-「題組範本尚未支援」 and do not write.
-For future support, preserve labels such as
-「（1）」 and append the answer.
-end note
-
-note bottom of Submission
-Unique accepted (group, question).
-At most one winner per question.
-SQLite transaction order assigns winner.
-end note
-
-note bottom of Activity
-Students cannot see other groups' answers
-until Ended; teacher sees new submissions live.
+note bottom of SubmissionQueue
+Capture receipt time and sequence before await.
+One worker consumes in sequence order.
+Duplicate (studentId, questionNumber) ignored.
 end note
 @enduml

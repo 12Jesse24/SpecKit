@@ -5,200 +5,116 @@ autonumber
 skinparam shadowing false
 
 actor Teacher
-actor "Student (Group A)" as StudentA
-actor "Student (Group A member)" as StudentA2
-actor "Student (Group B)" as StudentB
-
-participant "Teacher UI\nReact + Vite" as TeacherUI
-participant "Student UI\nReact + Vite" as StudentUI
+actor "Student S1 / G1" as S1
+actor "Student S2 / G2" as S2
+participant "Teacher UI" as TUI
+participant "Student UI" as SUI
 participant "Express API" as API
-participant "Guided Notes Service" as NotesService
-participant "Activity / Group Service" as ActivityService
-participant "Question Service" as QuestionService
-participant "Submission Service" as SubmissionService
-participant "Socket.IO Gateway" as SocketIO
+participant "Teacher Auth" as Auth
+participant "Receive Handler" as Receive
+queue "Submission Queue" as Queue
+participant "Single Worker" as Worker
+participant "Ranking / Settlement" as Rank
+participant "Socket.IO Gateway" as Socket
 database "SQLite" as DB
-participant "Google Sheets API" as SheetsAPI
+participant "Google Sheets API" as Sheets
 
-== Scan Guided Notes workbook ==
-Teacher -> TeacherUI: Import Guided Notes
-TeacherUI -> API: POST /api/guided-notes/import\nspreadsheet identifier + question numbers
-API -> NotesService: importGuidedNotes(...)
-NotesService -> SheetsAPI: Read every worksheet and merged ranges
-SheetsAPI --> NotesService: Sheet names, values, merge metadata
-NotesService -> NotesService: Scan all worksheets for row containing\n「題號」 and 「作答」
-alt Header found
-  NotesService -> NotesService: Derive question and answer columns\nfrom the header cells
-  NotesService -> NotesService: Scan numeric question starts;\ncollect text-bearing rows until next number
-  NotesService -> NotesService: Build candidate AnswerLocations\n(sheet, row, answer column, merge, label)
-  alt Single-question layout; valid continuous question numbers and matching count
-    NotesService --> API: Questions + locations\n(subIndex and placeholderText empty)
-    API --> TeacherUI: Import successful
-  else Question-set / multiple-subquestion layout detected
-    NotesService --> API: 「題組範本尚未支援」
-    API --> TeacherUI: Reject import; create no writable activity
-  else Duplicate/gapped question numbers or count mismatch
-    NotesService --> API: Explicit question-number/count error
-    API --> TeacherUI: Import rejected with reason
-  end
-else No matching header on any worksheet
-  NotesService --> API: Explicit missing-header error
-  API --> TeacherUI: Import rejected with reason
+== Teacher login and import ==
+Teacher -> TUI: Enter teacher credentials
+TUI -> API: POST /api/auth/teacher/login
+API -> Auth: Validate TEACHER_USERNAME/PASSWORD
+Auth --> API: authenticated or reject
+alt Existing current activity records exist
+  TUI -> Teacher: Confirm clear existing activity
+  Teacher --> TUI: Confirm
 end
-note right of NotesService
-No fixed worksheet name, header row, or cell coordinate.
-A single question has one answer location. The data model
-retains multiple locations per question for future question-set
-support; current question-set imports are rejected without writes.
+Teacher -> TUI: Import Guided Notes
+TUI -> API: POST /api/guided-notes/import
+API -> DB: Create sole Preparing activity after confirmation
+API -> Sheets: Read every worksheet
+Sheets --> API: Headers, values, merged ranges
+API -> API: Scan 「題號」 / 「作答」 dynamically
+API --> TUI: Questions and AnswerLocations
+
+== Student login and reconnect ==
+S1 -> SUI: studentId + groupName
+SUI -> API: POST /api/students/login
+API -> DB: Normalize trim + uppercase
+API -> DB: Reuse student or reconnect submission state
+API --> SUI: stage, question states, own locked answers
+
+== Open and receive submissions ==
+Teacher -> TUI: Open question Q1
+TUI -> API: PUT question state Open
+API -> DB: Persist Open
+DB --> API: committed
+API -> Socket: activity and question stage
+Socket --> SUI: Q1 Open
+
+par Receive S1
+  S1 -> SUI: Submit answer
+  SUI -> API: POST Q1 submission
+else Receive S2
+  S2 -> SUI: Submit answer
+  SUI -> API: POST Q1 submission
+end
+
+note over Receive
+Before any await:
+capture process.hrtime.bigint() and increment sequence.
+Closed returns 「已截止」.
+Open enqueues and returns 「已送出」.
 end note
 
-== Create activity, start, and open a question ==
-Teacher -> TeacherUI: Create activity and group choices
-TeacherUI -> API: POST /api/activities
-API -> ActivityService: createActivity(...)
-ActivityService -> DB: Insert activity (Preparing), groups,\nquestions (all Closed), source Sheet reference
-DB --> ActivityService: Commit
-ActivityService --> API: Activity and invite code
-API --> TeacherUI: Activity details and invite code
-
-Teacher -> TeacherUI: Start activity
-TeacherUI -> API: Set activity stage = Running
-API -> ActivityService: setStage(Running)
-ActivityService -> DB: Transaction: persist Running
-DB --> ActivityService: Commit
-ActivityService -> SocketIO: Broadcast activity:stage-changed
-SocketIO --> TeacherUI: Running
-SocketIO --> StudentUI: Running
-
-Teacher -> TeacherUI: Manually open question Q1
-TeacherUI -> API: Set Q1 = Open
-API -> QuestionService: setQuestionState(Q1, Open)
-QuestionService -> DB: Transaction: persist Open
-DB --> QuestionService: Commit
-QuestionService -> SocketIO: Broadcast question:state-changed
-SocketIO --> StudentUI: Q1 is Open
-
-== Students join by invite code and choose a group ==
-StudentA -> StudentUI: Enter invite code, display name,\nchoose Group A
-StudentUI -> API: POST /api/activities/join
-API -> ActivityService: validate invite and group selection
-ActivityService -> DB: Read activity and group choices
-DB --> ActivityService: Valid activity and Group A
-ActivityService -> DB: Persist participant and selected group
-DB --> ActivityService: Commit
-ActivityService --> API: Joined as Group A
-API --> StudentUI: Joined; current activity/question stages
-
-StudentB -> StudentUI: Enter invite code, display name,\nchoose Group B
-StudentUI -> API: POST /api/activities/join
-API -> ActivityService: validate invite and group selection
-ActivityService -> DB: Read activity and group choices
-DB --> ActivityService: Valid activity and Group B
-ActivityService -> DB: Persist participant and selected group
-DB --> ActivityService: Commit
-ActivityService --> API: Joined as Group B
-API --> StudentUI: Joined; current activity/question stages
-
-== Concurrent group submissions ==
-par Group A submits
-  StudentA -> StudentUI: Submit answer for Q1
-  StudentUI -> API: POST Q1 submission
-  API -> SubmissionService: submit(answer, participant A)
-else Group B submits
-  StudentB -> StudentUI: Submit answer for Q1
-  StudentUI -> API: POST Q1 submission
-  API -> SubmissionService: submit(answer, participant B)
+API -> Receive: process request
+Receive -> Receive: check question state
+alt Question Closed
+  Receive --> SUI: 已截止
+else Question Open
+  Receive -> Queue: push sequence record
+  Receive --> SUI: 已送出
 end
 
-note over SubmissionService, DB
-SQLite write transactions serialize winner assignment.
-Each transaction checks Running + Open, validates the joined
-group, and enforces one accepted answer per group/question.
-end note
+== Single worker and privacy ==
+Queue -> Worker: pop by sequence
+Worker -> DB: ignore duplicate (studentId, questionNumber)
+Worker -> Worker: validate and set judgedAtNs
+Worker -> DB: persist submission
+Worker -> Rank: update provisional rank
+Rank -> Socket: aggregate every 300 ms
+Socket --> TUI: rank, studentId, groupName, answer
+Socket --> SUI: own Submitted/Invalid/lock state only
 
-SubmissionService -> DB: BEGIN transaction
-SubmissionService -> DB: Validate eligibility and group uniqueness
-alt Invalid stage, closed question, or duplicate same-group answer
-  SubmissionService -> DB: ROLLBACK
-  SubmissionService --> API: Explicit rejection reason
-  API --> StudentUI: Submission rejected
-else New group answer
-  SubmissionService -> DB: Insert accepted answer
-  alt No winner exists for Q1
-    SubmissionService -> DB: Mark this answer as the winner
-  else Winner already assigned to another group
-    SubmissionService -> DB: Keep this answer accepted, not winner
-  end
-  SubmissionService -> DB: COMMIT
-  SubmissionService --> API: Accepted for submitting group
-  API --> StudentUI: This group's answer accepted
-  SubmissionService -> SocketIO: teacher:submission-received\n(answer + group + winner status)
-  SocketIO --> TeacherUI: Show new submission immediately
-  SubmissionService -> SocketIO: group:submission-status\n(own group only)
-  SocketIO --> StudentUI: Own group accepted status only
+== Settlement ==
+Teacher -> TUI: Press settle
+TUI -> API: POST /api/activities/settle
+API -> DB: Close open questions
+API -> Receive: stop receipt
+Receive -> Queue: drain remaining entries
+Queue -> Worker: finish entries
+Worker -> DB: persist final records
+Worker -> Rank: confirm first for each question
+Rank -> DB: persist settlement
+Rank -> Socket: broadcast Settled and winners
+Socket --> SUI: first (studentId・group) and own group won?
+
+== Batch write-back ==
+Teacher -> TUI: Trigger write-back
+TUI -> API: POST /api/activities/write-back
+API -> Sheets: rescan locations
+Sheets --> API: current headers and merge metadata
+API -> Sheets: spreadsheets.values.batchUpdate, RAW
+alt Retryable failure
+  API -> API: retry up to 3 with increasing delay
+else Success
+  API --> TUI: 完成
+else Failed
+  API --> TUI: 失敗
 end
 
-== Accept the other group's independent answer ==
-SubmissionService -> DB: BEGIN transaction for the other group
-SubmissionService -> DB: Validate eligibility and unique group/question
-SubmissionService -> DB: Insert accepted answer; winner already exists
-SubmissionService -> DB: COMMIT as non-winner
-SubmissionService -> SocketIO: teacher:submission-received\n(answer + group + non-winner status)
-SocketIO --> TeacherUI: Show other group's answer immediately
-SubmissionService -> SocketIO: group:submission-status\n(other group only)
-SocketIO --> StudentUI: Other group's own accepted status
-
-StudentA2 -> StudentUI: Submit again for Group A, Q1
-StudentUI -> API: POST duplicate submission
-API -> SubmissionService: submit(answer, participant A2)
-SubmissionService -> DB: Transaction checks unique group/question
-DB --> SubmissionService: Duplicate exists; rollback
-SubmissionService --> API: Explicit duplicate rejection
-API --> StudentUI: Group already submitted
-
-note over SocketIO, StudentUI
-Before activity end, no student receives another
-group's answer or winner identity.
-end note
-
-== End activity and show results ==
-Teacher -> TeacherUI: End activity
-TeacherUI -> API: Set activity stage = Ended
-API -> ActivityService: setStage(Ended)
-ActivityService -> DB: Transaction: persist Ended
-DB --> ActivityService: Commit
-ActivityService -> SocketIO: Broadcast activity:stage-changed (Ended)
-SocketIO --> StudentUI: Activity ended
-StudentUI -> API: GET /api/activities/{id}/results
-API -> DB: Read accepted answers and question winners
-DB --> API: Final results
-API --> StudentUI: Results visible after end
-API --> TeacherUI: Teacher results and all submissions
-
-== Write winning answers back to the original Sheet ==
-Teacher -> TeacherUI: Write winners to Guided Notes
-TeacherUI -> API: POST /api/activities/{id}/guided-notes/write-back
-API -> NotesService: writeWinningAnswers(...)
-NotesService -> DB: Read source spreadsheet and winning submissions
-DB --> NotesService: Source reference and winners
-NotesService -> SheetsAPI: Read every worksheet, headers,\nnumeric rows, and merged ranges
-SheetsAPI --> NotesService: Current workbook and merge metadata
-NotesService -> NotesService: Rescan headers and question rows;\nresolve current AnswerLocations
-alt Single-question layout still supported
-  NotesService -> NotesService: Resolve answer cell;\nmerged range writes to top-left
-  NotesService -> SheetsAPI: Write winning answers with valueInputOption = RAW
-  SheetsAPI --> NotesService: Write confirmation
-  NotesService --> API: Updated question numbers
-  API --> TeacherUI: Write-back summary
-else Question-set layout detected
-  NotesService --> API: 「題組範本尚未支援」
-  API --> TeacherUI: Abort; do not write any answers
-end
-
-note over NotesService, SheetsAPI
-AnswerLocation fields: questionNumber, subIndex, sheetName,
-row, column, isMerged, placeholderText. A future supported
-subquestion write preserves its label such as 「（1）」 and
-appends the answer. Current group imports never reach write-back.
+note over Receive, DB
+Core judgedAtNs = receivedAtNs.
+Equal judgment time sorts by lower sequence.
+SQLite stores state but does not replace server receipt order.
 end note
 @enduml

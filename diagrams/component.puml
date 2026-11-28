@@ -8,80 +8,53 @@ skinparam shadowing false
 actor Teacher
 actor Student
 
-package "Browser Client (React + Vite + TypeScript)" {
-  component "Teacher Interface\nSheets import / activity control /\nlive answers / write-back" as TeacherUI
-  component "Student Interface\nJoin / choose group / answer / results" as StudentUI
-  component "Shared Client\nHTTP + Socket.IO client" as SharedClient
-  TeacherUI --> SharedClient
-  StudentUI --> SharedClient
+package "React + Vite + TypeScript" {
+  component "Teacher UI\nLogin / import / open-close /\n300ms ranking / settlement / write-back" as TeacherUI
+  component "Student UI\nLogin / reconnect / submit /\nlock / settled result" as StudentUI
+  component "Shared HTTP + Socket.IO Client" as Client
 }
 
-package "Local Node.js + Express + TypeScript Server" {
-  component "Express HTTP API" as HttpAPI
-  component "Socket.IO Gateway" as SocketGateway
-  component "Activity and Group Service" as ActivityService
-  component "Question Lifecycle Service" as QuestionService
-  component "Submission and Winner Service" as SubmissionService
-  component "Guided Notes Service\nWorkbook scan / AnswerLocation / RAW write-back" as GuidedNotesService
+package "Express + Socket.IO Server" {
+  component "Teacher Auth" as Auth
+  component "Current Activity Service" as Activity
+  component "Student Login and Reconnect" as StudentService
+  component "Question Service" as QuestionService
+  component "Submission Receive\nhrtime + sequence" as Receiver
+  component "Single Queue Worker\nstudent+question dedupe" as Worker
+  component "Ranking and Settlement" as Settlement
+  component "Guided Notes Service\nscan / batch RAW write-back" as Notes
+  component "Realtime Aggregator\n300 ms teacher push" as Realtime
   component "SQLite Repository" as Repository
 }
 
-database "SQLite Database" as SQLite
-cloud "Google Sheets API\nOriginal Guided Notes" as SheetsAPI
-artifact "Local .env\nGoogle API credentials" as Env
-artifact "Root .gitignore\nexcludes .env" as GitIgnore
+database "SQLite" as SQLite
+cloud "Google Sheets API" as Sheets
+artifact ".env\nteacher credentials and key path" as Env
+artifact "ignored secrets/\ncredentials.json" as Secrets
 
 Teacher --> TeacherUI
 Student --> StudentUI
-SharedClient --> HttpAPI : HTTP requests
-SharedClient <--> SocketGateway : Socket.IO
-
-HttpAPI --> ActivityService
-HttpAPI --> QuestionService
-HttpAPI --> SubmissionService
-HttpAPI --> GuidedNotesService
-
-SocketGateway --> ActivityService : validated join / stage
-SocketGateway --> QuestionService : teacher question command
-SocketGateway --> SubmissionService : answer request
-
-ActivityService --> Repository
+TeacherUI --> Client
+StudentUI --> Client
+Client --> Auth : teacher actions
+Client --> Activity : import/start/settle
+Client --> StudentService : login/reconnect
+Client --> QuestionService
+Client --> Receiver : submit
+Auth --> Repository
+Activity --> Repository
+StudentService --> Repository
 QuestionService --> Repository
-SubmissionService --> Repository
-GuidedNotesService --> Repository : questions / scanned answer locations
-GuidedNotesService --> SheetsAPI : read source / write winners
-GuidedNotesService ..> Env : loads credentials
-GitIgnore ..> Env : excludes from Git
-Repository --> SQLite : transactions / constraints
-
-ActivityService --> SocketGateway : committed activity stage
-QuestionService --> SocketGateway : committed question state
-SubmissionService --> SocketGateway : teacher live answer;\ngroup-only student status
-
-note right of SubmissionService
-SQLite transaction decides the earliest
-accepted group submission as the sole
-winner for each question. Same-group
-duplicates are rejected.
-end note
-
-note bottom of GuidedNotesService
-Scan all worksheets for the 「題號」 / 「作答」 header.
-Numeric question starts and text rows determine locations.
-Never use fixed worksheet names or cell coordinates.
-Single-question template is supported; if a question-set
-layout is detected, return 「題組範本尚未支援」 and do not write.
-Merged answers use range top-left; write using RAW mode.
-The model retains multiple AnswerLocations per question,
-including subIndex and placeholderText. Future subquestion
-support preserves labels such as 「（1）」 and appends answers.
-end note
-
-note bottom of SocketGateway
-Synchronize activity/question stages
-to all participants. Students do not
-receive competing-group answers before
-the activity ends; teacher sees each
-new accepted submission immediately.
-end note
+Receiver --> Worker : enqueue
+Worker --> Repository
+Settlement --> Repository
+Worker --> Settlement : provisional/confirmed ranking
+Settlement --> Realtime
+Realtime --> TeacherUI : teacher rank rows
+Realtime --> StudentUI : own state; settlement only
+Notes --> Repository
+Notes --> Sheets
+Notes ..> Env
+Secrets ..> Env
+Repository --> SQLite
 @enduml

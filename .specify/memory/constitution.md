@@ -1,6 +1,6 @@
 <!--
 Sync Impact Report:
-- Version change: 1.0.0 → 1.1.0
+- Version change: 1.1.0 → 1.2.0
 - Modified principles: none
 - Added principles:
   - VI. Diagram First Development
@@ -8,6 +8,9 @@ Sync Impact Report:
   - VIII. Design-Code Consistency
   - IX. Team Collaboration
   - X. Functional Testing
+- Added principles:
+  - XI. Server-Ordered Submission
+  - XII. Authentication and Secret Isolation
 - Added sections: none
 - Removed sections: none
 - Follow-up TODOs: none
@@ -71,6 +74,21 @@ corresponding test cases and acceptance criteria. Tests MUST verify observable
 behavior and MUST use only requirements confirmed for the project; unspecified
 features MUST NOT be invented for test coverage.
 
+### XI. Server-Ordered Submission
+
+Submission first-arrival order MUST be captured by the server receive path before any
+await using `process.hrtime.bigint()` and an incrementing sequence. SQLite persistence
+and transactions MUST NOT replace server receive timing as the primary winner mechanism.
+Duplicate `(studentId, questionNumber)` submissions MUST be first-record wins and
+student-facing answers MUST remain private until settlement.
+
+### XII. Authentication and Secret Isolation
+
+Teacher authentication MUST load `TEACHER_USERNAME` and `TEACHER_PASSWORD` from `.env`.
+Unauthenticated teacher HTTP and Socket.IO operations MUST be rejected.
+Google credentials, service-account keys, `.env`, `credentials.json` and `secrets/` MUST
+be excluded from Git.
+
 ## Project Constraints
 
 - The project MUST preserve the Spec Kit template and workflow structure under
@@ -118,4 +136,4 @@ Project Constraints, and Development Workflow. Violations require correction or 
 documented rationale approved by the repository maintainers. Ratification and
 amendment dates MUST use the ISO 8601 format `YYYY-MM-DD`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-26 | **Last Amended**: 2026-11-26
+**Version**: 1.2.0 | **Ratified**: 2026-11-26 | **Last Amended**: 2026-11-28

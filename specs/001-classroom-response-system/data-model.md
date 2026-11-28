@@ -1,156 +1,123 @@
 # Data Model
 
-This model describes persistent and runtime concepts without prescribing ORM or
-implementation-specific class names.
+This model describes persistent and runtime concepts; it does not prescribe ORM classes.
 
 ## Teacher
 
-- **Fields**: `id`, display name
-- **Relationships**: Owns activities and controls their questions, results, and
-  Guided Notes write-back
-- **Authorization**: Teacher-only operations are restricted to the activity owner
+- `id`: Identifier
+- `username`: string; sourced from `.env` `TEACHER_USERNAME`, not stored from client input
+- Relationships: Owns the one current activity and controls settlement/write-back.
 
 ## Student
 
-- **Fields**: `id`, activity, display name
-- **Relationships**: Joins one activity and selects one group for that activity
-- **Join input**: Activity invite code and display name
-- **Identity boundary**: A display name is a session identity; no existing roster
-  lookup or preassigned group is required
+- `studentId`: normalized identifier; trim whitespace and uppercase
+- `groupName`: normalized uppercase group text
+- Relationships: Belongs to the one current activity and owns submissions keyed by
+  `(studentId, questionNumber)`.
+- Reconnect: Same normalized `studentId` retains submissions and locked state.
+  A different normalized `groupName` is rejected and cannot replace the original group.
 
 ## Activity
 
-- **Fields**: `id`, teacher, invite code, name, stage, created/started/ended times
-- **Relationships**: Has participants, groups, questions, one Guided Notes source,
-  and submissions
-- **Stages**: `Preparing`, `Running`, `Ended`
-- **Transitions**: `Preparing → Running → Ended`
-- **Rules**: Only a Running activity accepts answers. Ending the activity prevents
-  further submissions and makes results visible to students.
-- **Not modeled**: Semester retention metadata, audit-event history, or a persisted
-  activity snapshot
-
-## Group
-
-- **Fields**: `id`, activity, name
-- **Relationships**: Has students who selected it and submissions
-- **Validation**: A participant belongs to one selected group in an activity. Group
-  choice is not based on a teacher-preloaded individual roster.
-
-## ActivityParticipant
-
-- **Fields**: `id`, activity, display name, selected group, joined time
-- **Relationships**: Represents a student's participation in one activity
-- **Validation**: Join requires a valid activity invite code, a display name, and a
-  group choice.
-- **Privacy**: Student-facing data contains only the participant's own group's
-  submission status and answer before activity end.
-
-## GuidedNotes
-
-- **Fields**: `id`, activity, original Google spreadsheet identifier, template type,
-  import status, created time
-- **Template types**: `SingleQuestion`; `QuestionSetAndSingleQuestion`
-- **Relationships**: Has numbered questions and their dynamically scanned answer
-  locations
-- **Workbook scan**: Search every worksheet for a row containing both 「題號」 and
-  「作答」. Record the worksheet name and derive the columns from the detected
-  header; worksheet names and cell coordinates are never fixed.
-- **Supported scope**: Single-question template is supported. A question-set
-  template is rejected with 「題組範本尚未支援」 before creating a writable
-  activity or performing any answer write. Model the template type and scan status
-  so the rejection is explicit and cannot fall through to write-back.
-- **Source rule**: Keep the original spreadsheet identifier so write-back updates
-  that same Google Sheet.
-- **Credentials**: Google API credentials are external configuration in `.env`, not
-  model fields or database records.
-- **Out of scope**: PDF, Word, OCR, local document uploads, and document export.
+- Fields: `id`, `name`, `stage`, `createdAt`, `startedAt`, `settledAt`
+- Stage: only `Preparing`, `Running`, `Settled`
+- Relationships: Has one Guided Notes source and the current question set.
+- There is only one current activity. Importing a Guided Notes workbook creates a new
+  activity after the teacher confirms removal of existing records.
+- Not modeled: invite code, preloaded roster, group list entity, audit log,
+  semester-retention metadata, or activity snapshots.
 
 ## Question
 
-- **Fields**: `id`, activity, numeric question number, optional prompt/reference,
-  order, state (`Closed` or `Open`), state update time
-- **Relationships**: Belongs to one activity; has one or more `AnswerLocation`
-  records and multiple group submissions
-- **Question-number source**: Scan all worksheets for the `題號` column below the
-  detected table header. A numeric cell starts a question. That question extends
-  through the rows before the next numeric question number; rows with text in the
-  question-content area between `題號` and `作答` identify answer-bearing
-  question/subquestion rows. The scan determines question numbers and count. The
-  teacher may provide only question numbers to define/confirm activity questions;
-  prompt text is optional.
-- **Validation**: Missing headers, duplicate/non-consecutive question numbers, or
-  count mismatch with the Guided Notes reject import with explicit errors.
-- **Question-set handling**: Multiple answer-bearing rows for one question,
-  vertically merged question-number cells, or subquestion labels identify a
-  question-set layout. It is rejected with 「題組範本尚未支援」 in the current
-  release, but the model retains multiple answer locations per question.
-- **Initial state**: `Closed`
-- **Transitions**: Teacher manually changes `Closed ↔ Open`; no automatic timer
-  transition is defined.
-- **Eligibility**: A submission is accepted only when the activity is `Running` and
-  the question is `Open`.
+- Fields: `id`, `activityId`, `questionNumber`, optional `prompt`, `order`,
+  `state`, `stateChangedAt`
+- State: only `Closed`, `Open`; initial state is `Closed`.
+- Transitions: Teacher manually changes `Closed ↔ Open`; opening/closing affects only
+  the selected question. No automatic timer is required by core scope.
+- Relationships: Has one or more `AnswerLocation` records and submissions.
 
 ## AnswerLocation
 
-- **Fields**:
+- Fields:
   - `questionNumber`: numeric question number
-  - `subIndex`: optional subquestion index; empty for a single-question row
-  - `sheetName`: worksheet name discovered during the workbook scan
-  - `row`: dynamically scanned answer row
-  - `column`: dynamically scanned answer column
-  - `isMerged`: whether the answer cell belongs to a merged range
-  - `placeholderText`: existing answer-cell label, such as 「（1）」; empty when
-    the answer cell is blank
-- **Cardinality**: A question has one `AnswerLocation` in the supported
-  single-question template. The model permits multiple locations for a question-set
-  question so each subquestion can retain its own `subIndex` and answer location.
-- **Header discovery**: Search every worksheet for a row containing both 「題號」
-  and 「作答」. Derive worksheet, question-number column, and answer column from
-  scanned values. Do not rely on fixed sheet names or coordinates.
-- **Question/row discovery**: A numeric `題號` cell starts a question. Until the
-  next numeric question number, each row with text in the question-content cells
-  between the discovered `題號` and `作答` columns identifies a question/subquestion
-  answer location in the `作答` column.
-- **Index convention**: `row` and `column` use one-based sheet indexes. They are
-  results of the current scan, not fixed mappings.
-- **Merged-cell rule**: If the answer cell is in a merged range, resolve `row` and
-  `column` to that range's top-left cell and set `isMerged = true`.
-- **Refresh rule**: Rescan every worksheet when writing answers so `sheetName`, row,
-  and column reflect the current layout.
-- **Placeholder behavior**: The supported single-question template has blank answer
-  cells and requires no placeholder. For a retained subquestion location, derive
-  `subIndex` from the label (for example, `1` from 「（1）」), preserve the exact
-  label in `placeholderText`, and append the answer after it (for example,
-  「（1）CPU」) when question-set support is implemented. Until then, question-set
-  import is rejected and no answer is written.
-- **Write mode**: Use Google Sheets `RAW` input mode so formula-like text is stored
-  as a literal answer.
+  - `subIndex`: optional subquestion index; null for single-question row
+  - `sheetName`: dynamically discovered worksheet name
+  - `row`: dynamically discovered one-based row
+  - `column`: dynamically discovered one-based column
+  - `isMerged`: whether the answer range is merged
+  - `placeholderText`: existing placeholder/label text; null for blank answer cells
+- Scan: Find all worksheets containing a row with both `題號` and `作答`.
+- Cardinality: One location for a supported single-question row; multiple locations
+  remain allowed for future question-set support.
+- A merged answer writes to the merged range top-left. Write-back always rescans and
+  uses RAW input mode. No stored coordinate or worksheet name replaces a fresh scan.
+- Placeholder text may be retained and appended only for a later-supported question-set;
+  current question-set import is rejected.
 
 ## Submission
 
-- **Fields**: `id`, activity, question, group, submitting participant, answer
-  content, server accepted time/sequence, winner flag
-- **Relationships**: At most one accepted answer per group/question; different
-  groups may each have one accepted answer for the same question.
-- **Database invariants**:
-  - Unique `(group_id, question_id)` for accepted submissions; a later submission by
-    the same group is rejected and does not replace the first answer.
-  - At most one winner per question, enforced by a unique constraint/index.
-  - Validate activity/question state, group participation, insert the answer, and
-    assign the winner in one SQLite transaction.
-  - Transaction commit order is authoritative; client timestamps are not used to
-    select the winner.
-- **Winner rule**: The earliest accepted answer is the sole quick-response winner.
-  No separate teacher correctness assessment is performed.
-- **Visibility**: The teacher receives new submissions in real time. Before activity
-  end, students receive only their own group's answer/status. Results are available
-  to students after activity end.
+- Fields:
+  - `id`
+  - `activityId`
+  - `questionNumber`
+  - `studentId`
+  - `groupName`
+  - `answerText`
+  - `receivedAtNs`: nanosecond server receive timestamp captured before awaits
+  - `sequence`: monotonic receipt sequence; must not repeat
+  - `judgedAtNs`: server judgment timestamp; core mode equals `receivedAtNs`
+  - `acceptedState`: `Queued`, `Submitted`, `Closed`, `Invalid`
+  - `invalidReason`: required only for invalid submissions
+  - `provisionalWinner`: derived for Running views
+  - `confirmedWinner`: assigned only after settlement
+- Unique key: `(studentId, questionNumber)` per current activity.
+- The first received valid record for the key is retained; duplicate submissions are ignored.
+- Same-group and different-group members may each submit independently.
+- Same judged time is ordered by lower `sequence`.
+- Student-facing state is only that student's `Submitted`, `Closed`, `Invalid` or locked state.
+  Other student answers and other group answers are excluded until settlement.
 
-## Persistence Boundary
+## SubmissionQueue
 
-SQLite stores only the data needed for the active feature: activities, participants,
-groups, questions, Guided Notes metadata/locations, and accepted submissions. The
-design does not retain audit events, activity snapshots, or semester-retention
-metadata.
+- Fields: sequence, submissionId or payload, status, acceptedAt
+- Runtime: a single worker consumes in increasing sequence order.
+- Core queue entry capture occurs before any await.
+- Duplicate key entries are ignored.
+- Core judgment: `judgedAtNs = receivedAtNs`, no delay.
+- Optional fairness delay is excluded until F-23 is confirmed.
 
+## Ranking
+
+- Fields: questionNumber, studentId, groupName, rank, answerText,
+  receivedAtMilliseconds, judgedAtMilliseconds, sequence, status
+- While activity is Running and a question is open/settled in progress:
+  rank is provisional.
+- After the teacher closes or settles a question:
+  stop receipt, drain the queue, then set confirmed first.
+- Millisecond fields are display projections of nanosecond server values.
+
+## Settlement
+
+- Fields: `activityId`, `stage`, `settledAt`, `settledBy`
+- Teacher settlement:
+  1. Automatically close every open question.
+  2. Stop receipt.
+  3. Drain the queue.
+  4. Confirm each question's first record.
+  5. Reveal student-facing first-name and own-group result.
+
+## WriteBackJob
+
+- Fields: `id`, `activityId`, `status`, `startedAt`, `completedAt`, `lastError`,
+  `attemptCount`, `nextAttemptAt`
+- Status: `Queued`, `Writing`, `Completed`, `Failed`
+- Trigger: only after settlement.
+- Batch operation: Google Sheets `spreadsheets.values.batchUpdate`.
+- Retry: up to 3 attempts with increasing delay.
+- Source locations are recalculated by scan; no fixed cell or worksheet name is persisted
+  as the authoritative write target.
+
+## ReconnectState
+
+- Fields: `studentId`, `groupName`, `activityStage`, `questionStates`, `ownSubmissions`
+- Reconnect returns server-restored stage and lock state for the student.
