@@ -67,6 +67,33 @@ export interface SubmissionReceiptResult extends StudentSubmissionStatus {
   message: string;
 }
 
+export interface TeacherRankingRow {
+  questionNumber: number;
+  rank: number;
+  studentId: string;
+  groupName: string;
+  answerText: string;
+  provisionalWinner: boolean;
+  confirmedWinner: boolean;
+}
+
+export interface SettlementWinner {
+  questionNumber: number;
+  studentId: string | null;
+  groupName: string | null;
+}
+
+export interface SettlementSnapshot {
+  activity: Activity;
+  winners: SettlementWinner[];
+}
+
+export interface SettlementAvailable {
+  activityStage: "Settled";
+  winners: SettlementWinner[];
+  ownGroupWins: Array<{ questionNumber: number; won: boolean }> | null;
+}
+
 export interface SubmissionQueueEntry {
   sequence: number;
   submissionId: string;

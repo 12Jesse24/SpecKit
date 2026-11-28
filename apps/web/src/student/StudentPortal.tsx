@@ -1,4 +1,4 @@
-import type { ReconnectState } from "@classroom/shared";
+import type { ReconnectState, SettlementAvailable } from "@classroom/shared";
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { requestJson } from "../shared/api.js";
 import { createSocket, useReconnectState } from "../shared/socket.js";
@@ -8,6 +8,7 @@ import {
   submissionStateLabel,
 } from "../shared/status-labels.js";
 import { AnswerForm } from "./AnswerForm.js";
+import { SettlementResult } from "./SettlementResult.js";
 
 interface LoginResponse {
   token: string;
@@ -123,7 +124,7 @@ function StudentSessionView({
       }).then(({ state }) => state),
     [token],
   );
-  const { state, error, updateSubmission } = useReconnectState(
+  const { state, error, updateSubmission, settlement } = useReconnectState(
     socket,
     restoreState,
     initialState,
@@ -151,7 +152,9 @@ function StudentSessionView({
       <p>學號：{state.studentId}</p>
       <p>組別：{state.groupName}</p>
       <p>活動階段：{activityStageLabel(state.activityStage)}</p>
-      {waiting ? (
+      {state.activityStage === "Settled" ? (
+        <p role="status">活動已結算</p>
+      ) : waiting ? (
         <p role="status">等待老師發布題目</p>
       ) : (
         <p role="status">老師已發布題目。</p>
@@ -180,6 +183,12 @@ function StudentSessionView({
           ))}
         </ul>
       </section>
+      {state.activityStage === "Settled" &&
+        (settlement ? (
+          <SettlementResult result={settlement} />
+        ) : (
+          <p role="status">正在載入結算結果</p>
+        ))}
       {state.ownSubmissions.some(
         (submission) =>
           !state.questionStates.some(

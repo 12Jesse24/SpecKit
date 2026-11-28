@@ -75,6 +75,13 @@ export class SubmissionReceiveService {
         "The current activity changed; log in again",
       );
     }
+    if (activity.stage === "Settled" || this.allReceiptsStopped) {
+      throw new HttpError(
+        409,
+        "ACTIVITY_SETTLED",
+        "The activity no longer accepts submissions",
+      );
+    }
 
     const question = this.database
       .prepare(

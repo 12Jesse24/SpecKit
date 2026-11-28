@@ -6,6 +6,7 @@ import type { TeacherAuthService } from "./auth/teacher-auth.js";
 import { registerTeacherLoginRoute } from "./auth/teacher-auth.js";
 import { CurrentActivityService } from "./activity/current-activity-service.js";
 import { registerActivityRoutes } from "./activity/activity-routes.js";
+import { registerSettlementRoutes } from "./activity/settlement-routes.js";
 import {
   registerGuidedNotesImportRoute,
   type WorkbookReader,
@@ -19,6 +20,7 @@ import { registerSubmissionRoutes } from "./submissions/submit-routes.js";
 import type { SubmissionReceiveService } from "./submissions/receive-service.js";
 import type { SubmissionQueue } from "./submissions/submission-queue.js";
 import type { RankingService } from "./submissions/ranking-service.js";
+import type { SettlementService } from "./activity/settlement-service.js";
 
 export interface AppDependencies {
   config: AppConfig;
@@ -30,6 +32,7 @@ export interface AppDependencies {
   submissionReceive: SubmissionReceiveService;
   submissionQueue: SubmissionQueue;
   submissionRanking: RankingService;
+  settlement: SettlementService;
 }
 
 export function createApp(dependencies: AppDependencies): Express {
@@ -62,6 +65,11 @@ export function createApp(dependencies: AppDependencies): Express {
     dependencies.teacherAuth,
     activities,
     questions,
+  );
+  registerSettlementRoutes(
+    app,
+    dependencies.teacherAuth,
+    dependencies.settlement,
   );
   registerQuestionRoutes(app, dependencies.teacherAuth, questions, {
     receive: dependencies.submissionReceive,

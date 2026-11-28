@@ -1,5 +1,6 @@
 import type {
   ReconnectState,
+  SettlementAvailable,
   StudentSubmissionStatus,
 } from "@classroom/shared";
 import { useCallback, useEffect, useState } from "react";
@@ -19,6 +20,8 @@ export function useReconnectState(
   initialState: ReconnectState | null = null,
 ) {
   const [state, setState] = useState<ReconnectState | null>(initialState);
+  const [settlement, setSettlement] =
+    useState<SettlementAvailable | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const restore = useCallback(async () => {
@@ -90,12 +93,21 @@ export function useReconnectState(
     const onConnectionError = (reason: Error) => {
       setError(reason.message);
     };
+    const onSettlementAvailable = (result: SettlementAvailable) => {
+      setSettlement(result);
+      setState((current) =>
+        current
+          ? { ...current, activityStage: result.activityStage }
+          : current,
+      );
+    };
 
     socket.on("connect", restore);
     socket.on("connect_error", onConnectionError);
     socket.on("activity:stage-changed", onActivityStageChanged);
     socket.on("question:state-changed", onQuestionStateChanged);
     socket.on("student:submission-status", onSubmissionStatus);
+    socket.on("settlement:available", onSettlementAvailable);
     if (!socket.connected) {
       socket.connect();
     } else {
@@ -107,9 +119,10 @@ export function useReconnectState(
       socket.off("activity:stage-changed", onActivityStageChanged);
       socket.off("question:state-changed", onQuestionStateChanged);
       socket.off("student:submission-status", onSubmissionStatus);
+      socket.off("settlement:available", onSettlementAvailable);
       socket.disconnect();
     };
   }, [onSubmissionStatus, restore, socket]);
 
-  return { state, error, updateSubmission };
+  return { state, error, updateSubmission, settlement };
 }

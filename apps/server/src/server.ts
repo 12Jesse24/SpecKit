@@ -16,6 +16,16 @@ import { StudentService } from "./students/student-service.js";
 import { createRepositories } from "./persistence/repositories/index.js";
 import { createSubmissionStatusEventBus } from "./realtime/submission-events.js";
 import { installSubmissionPrivacyFilter } from "./realtime/privacy-filter.js";
+import {
+  collectTeacherRankingRows,
+  RankingAggregator,
+} from "./realtime/ranking-aggregator.js";
+import { publishTeacherRanking } from "./realtime/ranking-events.js";
+import {
+  createSettlementEventBus,
+  installSettlementEvents,
+} from "./realtime/settlement-events.js";
+import { SettlementService } from "./activity/settlement-service.js";
 import { ReceiptClock } from "./submissions/receipt.js";
 import { RankingService } from "./submissions/ranking-service.js";
 import { SubmissionQueue } from "./submissions/submission-queue.js";
@@ -55,6 +65,16 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     new ReceiptClock(repositories.submission.getLastSequence()),
     submissionQueue,
   );
+  const settlementEvents = createSettlementEventBus();
+  const settlement = new SettlementService(
+    database,
+    repositories,
+    submissionReceive,
+    submissionQueue,
+    submissionRanking,
+    activityEvents,
+    settlementEvents,
+  );
   repositories.queue.resetProcessing();
   const pendingSubmissions = repositories.queue.listPending().map((entry) => {
     const submission = repositories.submission.findById(entry.submissionId);
@@ -78,6 +98,7 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     submissionReceive,
     submissionQueue,
     submissionRanking,
+    settlement,
     readWorkbook: workbookReader,
   });
   const httpServer = createHttpServer(app);
@@ -96,6 +117,13 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     next();
   });
   installActivityEventBroadcasts(socketServer, activityEvents);
+  installSettlementEvents(
+    socketServer,
+    teacherAuth,
+    students.sessions,
+    settlementEvents,
+    () => settlement.getCurrentSnapshot(),
+  );
   installSubmissionPrivacyFilter(
     socketServer,
     students.sessions,
@@ -106,6 +134,11 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     students.sessions,
     submissionReceive,
   );
+  const rankingAggregator = new RankingAggregator(
+    () => collectTeacherRankingRows(repositories),
+    (rows) => publishTeacherRanking(socketServer, teacherAuth, rows),
+  );
+  rankingAggregator.start();
   submissionQueue.restore(pendingSubmissions);
 
   return {
@@ -119,6 +152,8 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     submissionReceive,
     submissionQueue,
     submissionRanking,
+    rankingAggregator,
+    settlement,
   };
 }
 

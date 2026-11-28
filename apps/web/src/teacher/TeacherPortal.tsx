@@ -1,4 +1,11 @@
-import type { Activity, Question, QuestionState } from "@classroom/shared";
+import type {
+  Activity,
+  Question,
+  QuestionState,
+  SettlementAvailable,
+  SettlementSnapshot,
+  TeacherRankingRow,
+} from "@classroom/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, requestJson } from "../shared/api.js";
 import { createSocket } from "../shared/socket.js";
@@ -6,6 +13,8 @@ import {
   activityStageLabel,
   questionStateLabel,
 } from "../shared/status-labels.js";
+import { LiveRanking } from "./LiveRanking.js";
+import { Settlement } from "./Settlement.js";
 
 interface ActivityView {
   activity: Activity;
@@ -89,6 +98,9 @@ export function TeacherPortal({ onBack }: TeacherPortalProps) {
 
 function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
   const [current, setCurrent] = useState<ActivityView | null>(null);
+  const [rankingRows, setRankingRows] = useState<TeacherRankingRow[]>([]);
+  const [settlementResult, setSettlementResult] =
+    useState<SettlementAvailable | null>(null);
   const [spreadsheetId, setSpreadsheetId] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,8 +143,28 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
         );
       }
     };
+    const updateRanking = (rows: TeacherRankingRow[]) => {
+      if (active) {
+        setRankingRows(rows);
+      }
+    };
+    const updateSettlement = (result: SettlementAvailable) => {
+      if (active && result.activityStage === "Settled") {
+        setSettlementResult(result);
+        setCurrent((view) =>
+          view
+            ? {
+                ...view,
+                activity: { ...view.activity, stage: "Settled" },
+              }
+            : view,
+        );
+      }
+    };
     socket.on("activity:stage-changed", updateStage);
     socket.on("question:state-changed", updateQuestion);
+    socket.on("teacher:ranking", updateRanking);
+    socket.on("settlement:available", updateSettlement);
     socket.connect();
 
     void requestJson<ActivityView | null>("/api/activities/current", {
@@ -166,6 +198,8 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
         body: JSON.stringify({ spreadsheetId, confirmReset }),
       });
       setCurrent(result);
+      setRankingRows([]);
+      setSettlementResult(null);
       setNotice("Guided Notes 匯入完成。");
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 409 && !confirmReset) {
@@ -236,6 +270,29 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
     }
   }
 
+  async function settleActivity() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await requestJson<SettlementSnapshot>(
+        "/api/activities/settle",
+        { method: "POST", headers: authHeaders },
+      );
+      setSettlementResult({
+        activityStage: "Settled",
+        winners: result.winners,
+        ownGroupWins: null,
+      });
+      setCurrent((view) =>
+        view ? { ...view, activity: result.activity } : view,
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "活動結算失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main>
       <button className="back-button" onClick={onBack}>
@@ -284,6 +341,13 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
               </li>
             ))}
           </ol>
+          <LiveRanking rows={rankingRows} />
+          <Settlement
+            stage={current.activity.stage}
+            busy={busy}
+            result={settlementResult}
+            onSettle={() => void settleActivity()}
+          />
         </section>
       )}
       {notice && <p role="status">{notice}</p>}

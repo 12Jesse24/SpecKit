@@ -88,11 +88,11 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 **Independent Test**: Feed submissions rapidly and verify teacher rows contain rank/student/group/answer and pushes occur approximately every 300 ms.
 
-- [ ] T042 [P] [US4] Add aggregation tests in `apps/server/test/realtime/ranking-aggregation.test.ts` (F-13, F-14).
-- [ ] T043 [US4] Implement a 300 ms teacher ranking aggregator in `apps/server/src/realtime/ranking-aggregator.ts` (F-14).
-- [ ] T044 [US4] Add authenticated `teacher:ranking` emission containing rank plus `data-model.md` `Submission.studentId`, `Submission.groupName`, `Submission.answerText`, and confirmed/provisional winner state in `apps/server/src/realtime/ranking-events.ts` (F-13).
-- [ ] T045 [US4] Implement the teacher live-ranking panel from `data-model.md` `Submission.studentId`, `Submission.groupName`, `Submission.answerText`, and `Submission.confirmedWinner` in `apps/web/src/teacher/LiveRanking.tsx` (F-13).
-- [ ] T046 [US4] Add a Socket.IO integration test proving the teacher sees aggregated answers but not individual push-per-submit behavior in `apps/server/test/realtime/ranking.integration.test.ts` (F-13, F-14).
+- [X] T042 [P] [US4] Add aggregation tests in `apps/server/test/realtime/ranking-aggregation.test.ts` (F-13, F-14).
+- [X] T043 [US4] Implement a 300 ms teacher ranking aggregator in `apps/server/src/realtime/ranking-aggregator.ts` (F-14).
+- [X] T044 [US4] Add authenticated `teacher:ranking` emission containing rank plus `data-model.md` `Submission.studentId`, `Submission.groupName`, `Submission.answerText`, and confirmed/provisional winner state in `apps/server/src/realtime/ranking-events.ts` (F-13).
+- [X] T045 [US4] Implement the teacher live-ranking panel from `data-model.md` `Submission.studentId`, `Submission.groupName`, `Submission.answerText`, and `Submission.confirmedWinner` in `apps/web/src/teacher/LiveRanking.tsx` (F-13).
+- [X] T046 [US4] Add a Socket.IO integration test proving the teacher sees aggregated answers but not individual push-per-submit behavior in `apps/server/test/realtime/ranking.integration.test.ts` (F-13, F-14).
 
 **Checkpoint**: Teacher live view updates in bounded 300 ms batches with rank, identity, group and answer.
 
@@ -102,12 +102,12 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 **Independent Test**: Settle with open and queued work, verify no post-settlement receipt, final first place and own-group win state.
 
-- [ ] T047 [P] [US5] Add settlement contract tests for `data-model.md` `Activity.stage = Settled` and `Submission.confirmedWinner` in `apps/server/test/activity/settlement.test.ts` (F-15).
-- [ ] T048 [US5] Implement settlement to close open questions, stop receipt and drain `SubmissionQueue`, then update `data-model.md` `Activity.stage` to `Settled` in `apps/server/src/activity/settlement-service.ts`; no separate settlement stage field is added (F-15).
-- [ ] T049 [US5] Implement `POST /api/activities/settle` with teacher authorization and persist `data-model.md` `Activity.stage = Settled` in `apps/server/src/activity/settlement-routes.ts` (F-15).
-- [ ] T050 [US5] Broadcast `data-model.md` `Activity.stage = Settled`, `Submission.confirmedWinner`, student ID and group win state in `apps/server/src/realtime/settlement-events.ts` (F-15).
-- [ ] T051 [US5] Implement settlement UI using `data-model.md` `Activity.stage`, `Submission.confirmedWinner`, and student/group win state in `apps/web/src/teacher/Settlement.tsx` and `apps/web/src/student/SettlementResult.tsx` (F-15).
-- [ ] T052 [P] [US5] Add privacy/result tests proving no settled state reaches students before settlement and no post-settlement reject loopholes exist in `apps/server/test/realtime/settlement.test.ts` (F-12, F-15).
+- [X] T047 [P] [US5] Add settlement contract tests for `data-model.md` `Activity.stage = Settled` and `Submission.confirmedWinner` in `apps/server/test/activity/settlement.test.ts` (F-15).
+- [X] T048 [US5] Implement settlement to close open questions, stop receipt and drain `SubmissionQueue`, then update `data-model.md` `Activity.stage` to `Settled` in `apps/server/src/activity/settlement-service.ts`; no separate settlement stage field is added (F-15).
+- [X] T049 [US5] Implement `POST /api/activities/settle` with teacher authorization and persist `data-model.md` `Activity.stage = Settled` in `apps/server/src/activity/settlement-routes.ts` (F-15).
+- [X] T050 [US5] Broadcast `data-model.md` `Activity.stage = Settled`, `Submission.confirmedWinner`, student ID and group win state in `apps/server/src/realtime/settlement-events.ts` (F-15).
+- [X] T051 [US5] Implement settlement UI using `data-model.md` `Activity.stage`, `Submission.confirmedWinner`, and student/group win state in `apps/web/src/teacher/Settlement.tsx` and `apps/web/src/student/SettlementResult.tsx` (F-15).
+- [X] T052 [P] [US5] Add privacy/result tests proving no settled state reaches students before settlement and no post-settlement reject loopholes exist in `apps/server/test/realtime/settlement.test.ts` (F-12, F-15).
 
 **Checkpoint**: Queue-drained, confirmed settlement reveals only first-place and own-group outcome.
 

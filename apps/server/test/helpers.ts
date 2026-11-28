@@ -38,6 +38,7 @@ export function seedActivity(
 }
 
 export async function closeTestServer(server: ReturnType<typeof createTestServer>) {
+  server.rankingAggregator.stop();
   await new Promise<void>((resolve) => {
     server.socketServer.close(() => resolve());
   });
