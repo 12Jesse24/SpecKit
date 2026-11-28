@@ -5,3 +5,15 @@ secrets/
 credentials.json
 test-data/stress-test.sqlite
 node_modules/
+# Databases (開發用資料庫也不要進 repo)
+*.sqlite
+*.sqlite3
+*.db
+
+# Google service account keys (放在別的路徑時也擋住)
+*service-account*.json
+
+# Build output and logs
+dist/
+build/
+*.log
