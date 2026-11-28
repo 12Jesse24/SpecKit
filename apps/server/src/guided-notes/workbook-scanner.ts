@@ -90,7 +90,15 @@ function isPlaceholder(value: string): boolean {
   return /_+|\{\{[^}]*\}\}|（\s*\d+\s*）|\(\s*\d+\s*\)/u.test(value);
 }
 
-export function scanWorkbook(workbook: WorkbookSnapshot): ScannedWorkbook {
+function placeholderPrefix(value: string): string | null {
+  const match = /_+|\{\{[^}]*\}\}|（\s*\d+\s*）|\(\s*\d+\s*\)/u.exec(value);
+  return match ? value.slice(0, match.index + match[0].length) : null;
+}
+
+export function scanWorkbook(
+  workbook: WorkbookSnapshot,
+  options: { allowPopulatedAnswerCells?: boolean } = {},
+): ScannedWorkbook {
   const headerRows: Array<{
     sheet: SheetSnapshot;
     row: number;
@@ -181,7 +189,11 @@ export function scanWorkbook(workbook: WorkbookSnapshot): ScannedWorkbook {
       }
 
       const answerText = cellValue(sheet.rows, locationRow, locationColumn);
-      if (answerText && !isPlaceholder(answerText)) {
+      if (
+        answerText &&
+        !isPlaceholder(answerText) &&
+        !options.allowPopulatedAnswerCells
+      ) {
         throw new WorkbookScanError(
           "INVALID_ANSWER_CELL",
           `Worksheet "${sheet.title}" row ${row + 1} 作答格須為空白或含有支援的佔位符`,
@@ -195,7 +207,7 @@ export function scanWorkbook(workbook: WorkbookSnapshot): ScannedWorkbook {
         row: locationRow + 1,
         column: locationColumn + 1,
         isMerged: Boolean(answerMerge),
-        placeholderText: answerText || null,
+        placeholderText: placeholderPrefix(answerText),
       };
       locatedQuestions.push({
         questionNumber,

@@ -7,6 +7,15 @@ import { loadConfig, type AppConfig } from "./config.js";
 import { createGoogleSheetsClient } from "./guided-notes/google-sheets-client.js";
 import type { WorkbookReader } from "./guided-notes/import-routes.js";
 import { readWorkbook } from "./guided-notes/workbook-reader.js";
+import {
+  createGoogleSheetsBatchWriter,
+  type WriteBackValue,
+} from "./guided-notes/batch-update.js";
+import {
+  WriteBackService,
+  type BatchUpdateWriter,
+} from "./guided-notes/write-back-service.js";
+import { WriteBackWorker } from "./guided-notes/write-back-worker.js";
 import { openDatabase, runMigrations } from "./persistence/database.js";
 import {
   createActivityEventBus,
@@ -32,9 +41,15 @@ import { SubmissionQueue } from "./submissions/submission-queue.js";
 import { SubmissionWorker } from "./submissions/submission-worker.js";
 import { SubmissionReceiveService } from "./submissions/receive-service.js";
 import { installSubmissionSocketHandler } from "./submissions/submit-socket.js";
+import {
+  createWriteBackEventBus,
+  installWriteBackEvents,
+} from "./realtime/write-back-events.js";
 
 export interface ServerOptions {
   readWorkbook?: WorkbookReader;
+  batchUpdate?: BatchUpdateWriter;
+  writeBackRetryDelay?: (delayMs: number) => Promise<void>;
 }
 
 export function createServer(config: AppConfig, options: ServerOptions = {}) {
@@ -89,6 +104,23 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
   const workbookReader =
     options.readWorkbook ??
     ((spreadsheetId: string) => readWorkbook(sheetsClient(), spreadsheetId));
+  const batchUpdate: BatchUpdateWriter =
+    options.batchUpdate ??
+    ((spreadsheetId: string, values: WriteBackValue[]) =>
+      createGoogleSheetsBatchWriter(sheetsClient())(spreadsheetId, values));
+  const writeBackEvents = createWriteBackEventBus();
+  const writeBackWorker = new WriteBackWorker(
+    repositories,
+    workbookReader,
+    batchUpdate,
+    writeBackEvents,
+    options.writeBackRetryDelay,
+  );
+  const writeBack = new WriteBackService(repositories, writeBackWorker);
+  repositories.writeBack.resetWriting();
+  repositories.writeBack.listQueued().forEach((job) => {
+    writeBackWorker.enqueue(job.id);
+  });
   const app = createApp({
     config,
     database,
@@ -99,6 +131,7 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     submissionQueue,
     submissionRanking,
     settlement,
+    writeBack,
     readWorkbook: workbookReader,
   });
   const httpServer = createHttpServer(app);
@@ -134,6 +167,7 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     students.sessions,
     submissionReceive,
   );
+  installWriteBackEvents(socketServer, teacherAuth, writeBackEvents);
   const rankingAggregator = new RankingAggregator(
     () => collectTeacherRankingRows(repositories),
     (rows) => publishTeacherRanking(socketServer, teacherAuth, rows),
@@ -154,6 +188,8 @@ export function createServer(config: AppConfig, options: ServerOptions = {}) {
     submissionRanking,
     rankingAggregator,
     settlement,
+    writeBack,
+    writeBackWorker,
   };
 }
 

@@ -8,7 +8,6 @@ import type {
   Submission,
   SubmissionQueueEntry,
   WriteBackJob,
-  WriteBackState,
 } from "@classroom/shared";
 import type { SqliteDatabase } from "../database.js";
 
@@ -143,6 +142,19 @@ export function createRepositories(database: SqliteDatabase) {
         .all(activityId, questionNumber)
         .map((row) => toSubmission(row as Record<string, unknown>)!);
     },
+    listConfirmedWinners(
+      activityId: string,
+    ): Array<Pick<Submission, "questionNumber" | "answerText">> {
+      return database
+        .prepare(
+          `SELECT questionNumber, answerText FROM Submission
+           WHERE activityId = ? AND confirmedWinner = 1 AND acceptedState = 'Submitted'
+           ORDER BY questionNumber`,
+        )
+        .all(activityId) as Array<
+        Pick<Submission, "questionNumber" | "answerText">
+      >;
+    },
     getLastSequence(): number {
       const row = database
         .prepare("SELECT COALESCE(MAX(sequence), 0) AS sequence FROM Submission")
@@ -251,6 +263,15 @@ export function createRepositories(database: SqliteDatabase) {
     },
   };
 
+  const guidedNotes = {
+    findSpreadsheetId(activityId: string): string | undefined {
+      const row = database
+        .prepare("SELECT spreadsheetId FROM GuidedNotes WHERE activityId = ?")
+        .get(activityId) as { spreadsheetId: string } | undefined;
+      return row?.spreadsheetId;
+    },
+  };
+
   const writeBack = {
     findById(id: string): WriteBackJob | undefined {
       return database
@@ -266,16 +287,26 @@ export function createRepositories(database: SqliteDatabase) {
         )
         .run(value);
     },
-    updateStatus(
-      id: string,
-      status: WriteBackState,
-      attemptCount: number,
-    ): void {
+    update(value: WriteBackJob): void {
       database
         .prepare(
-          "UPDATE WriteBackJob SET status = ?, attemptCount = ? WHERE id = ?",
+          `UPDATE WriteBackJob
+           SET status = @status, startedAt = @startedAt, completedAt = @completedAt,
+               lastError = @lastError, attemptCount = @attemptCount,
+               nextAttemptAt = @nextAttemptAt
+           WHERE id = @id`,
         )
-        .run(status, attemptCount, id);
+        .run(value);
+    },
+    listQueued(): WriteBackJob[] {
+      return database
+        .prepare("SELECT * FROM WriteBackJob WHERE status = 'Queued' ORDER BY rowid")
+        .all() as WriteBackJob[];
+    },
+    resetWriting(): void {
+      database
+        .prepare("UPDATE WriteBackJob SET status = 'Queued' WHERE status = 'Writing'")
+        .run();
     },
   };
 
@@ -287,6 +318,7 @@ export function createRepositories(database: SqliteDatabase) {
     submission,
     queue,
     settlement,
+    guidedNotes,
     writeBack,
   };
 }

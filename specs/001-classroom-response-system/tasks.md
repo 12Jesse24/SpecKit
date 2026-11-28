@@ -117,13 +117,13 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 **Independent Test**: Use two differently located worksheets and mock/real test Sheets; verify rescan, merged top-left writes, RAW, queued status and retry limit.
 
-- [ ] T053 [P] [US6] Add write-back contract tests using two test Guided Notes and `data-model.md` `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, `AnswerLocation.isMerged`, and `AnswerLocation.placeholderText` in `apps/server/test/guided-notes/write-back.test.ts` (F-17, F-19).
-- [ ] T054 [US6] Implement settlement-gated write-back job creation and `data-model.md` `WriteBackJob.status` transitions in `apps/server/src/guided-notes/write-back-service.ts` (F-17).
-- [ ] T055 [US6] Implement workbook rescan and dynamic resolution for `data-model.md` `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, `AnswerLocation.isMerged`, and `AnswerLocation.placeholderText` in `apps/server/src/guided-notes/write-back-resolver.ts` (F-17).
-- [ ] T056 [US6] Implement one `spreadsheets.values.batchUpdate` call with RAW mode using resolved `data-model.md` `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, and `AnswerLocation.isMerged` in `apps/server/src/guided-notes/batch-update.ts` (F-17).
-- [ ] T057 [US6] Implement write-back queue using `data-model.md` `WriteBackJob.status` and `WriteBackJob.attemptCount`, with at most 3 total attempts and increasing retry delay in `apps/server/src/guided-notes/write-back-worker.ts` (F-17).
-- [ ] T058 [US6] Implement `POST /api/activities/write-back` and UI updates for `data-model.md` `WriteBackJob.status = Queued|Writing|Completed|Failed`, including `Failed` after 3 failed attempts, in `apps/server/src/guided-notes/write-back-routes.ts` and `apps/web/src/teacher/WriteBack.tsx` (F-17).
-- [ ] T059 [P] [US6] Add Sheets integration tests verifying no fixed sheet name/cell/row/column is accepted from callers and credentials stay out of repository logs in `apps/server/test/guided-notes/write-back-security.test.ts` (F-17, F-19).
+- [X] T053 [P] [US6] Add write-back contract tests using two test Guided Notes and `data-model.md` `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, `AnswerLocation.isMerged`, and `AnswerLocation.placeholderText` in `apps/server/test/guided-notes/write-back.test.ts` (F-17, F-19).
+- [X] T054 [US6] Implement settlement-gated write-back job creation and `data-model.md` `WriteBackJob.status` transitions in `apps/server/src/guided-notes/write-back-service.ts` (F-17).
+- [X] T055 [US6] Implement workbook rescan and dynamic resolution for `data-model.md` `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, `AnswerLocation.isMerged`, and `AnswerLocation.placeholderText` in `apps/server/src/guided-notes/write-back-resolver.ts` (F-17).
+- [X] T056 [US6] Implement one `spreadsheets.values.batchUpdate` call with RAW mode using resolved `data-model.md` `AnswerLocation.sheetName`, `AnswerLocation.row`, `AnswerLocation.column`, and `AnswerLocation.isMerged` in `apps/server/src/guided-notes/batch-update.ts` (F-17).
+- [X] T057 [US6] Implement write-back queue using `data-model.md` `WriteBackJob.status` and `WriteBackJob.attemptCount`, with at most 3 total attempts and increasing retry delay in `apps/server/src/guided-notes/write-back-worker.ts` (F-17).
+- [X] T058 [US6] Implement `POST /api/activities/write-back` and UI updates for `data-model.md` `WriteBackJob.status = Queued|Writing|Completed|Failed`, including `Failed` after 3 failed attempts, in `apps/server/src/guided-notes/write-back-routes.ts` and `apps/web/src/teacher/WriteBack.tsx` (F-17).
+- [X] T059 [P] [US6] Add Sheets integration tests verifying no fixed sheet name/cell/row/column is accepted from callers and credentials stay out of repository logs in `apps/server/test/guided-notes/write-back-security.test.ts` (F-17, F-19).
 
 **Checkpoint**: Only settlement-completed winners are batch-written to freshly scanned locations, with bounded retry/status feedback.
 
