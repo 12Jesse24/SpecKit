@@ -55,8 +55,10 @@ enum GuidedNotesTemplate {
 
 enum ImportStatus {
   Imported
-  InvalidQuestions
-  InvalidMarkers
+  MissingHeader
+  InvalidQuestionNumbers
+  CountMismatch
+  QuestionSetUnsupported
   AccessError
 }
 
@@ -73,10 +75,14 @@ enum QuestionState {
   Open
 }
 
-class AnswerMarker {
-  +id: Identifier
+class AnswerLocation {
   +questionNumber: Number
-  +markerText: String
+  +subIndex: Number?
+  +sheetName: String
+  +row: Number
+  +column: Number
+  +isMerged: Boolean
+  +placeholderText: String?
 }
 
 class Submission {
@@ -94,8 +100,8 @@ Activity "1" *-- "1..*" Group : offers
 Activity "1" *-- "0..*" ActivityParticipation : joins
 Student "1" -- "0..*" ActivityParticipation : participates
 Group "1" -- "0..*" ActivityParticipation : selected by
-GuidedNotes "1" *-- "1..*" AnswerMarker : identifies blanks
-Question "1" -- "1" AnswerMarker : answer location key
+GuidedNotes "1" *-- "1..*" AnswerLocation : discovers
+Question "1" -- "1..*" AnswerLocation : has answer cells
 Question "1" -- "0..*" Submission : receives
 Group "1" -- "0..*" Submission : submits
 ActivityParticipation "1" -- "0..*" Submission : submits as member
@@ -112,10 +118,22 @@ The teacher manually opens and closes
 each question.
 end note
 
-note bottom of AnswerMarker
-Marker example: {{ANSWER:Q12}}
-Resolve by searching the original Sheet.
-Never use a fixed cell coordinate.
+note bottom of AnswerLocation
+Fields: questionNumber, subIndex, sheetName,
+row, column, isMerged, placeholderText.
+Single question: one location, empty subIndex.
+Question-set model: multiple locations per question.
+end note
+
+note bottom of GuidedNotes
+Scan all worksheets for 「題號」 / 「作答」.
+Single-question template is supported.
+Blank merged answers write to range top-left
+using RAW input mode.
+If a question-set layout is detected, return
+「題組範本尚未支援」 and do not write.
+For future support, preserve labels such as
+「（1）」 and append the answer.
 end note
 
 note bottom of Submission
@@ -124,15 +142,8 @@ At most one winner per question.
 SQLite transaction order assigns winner.
 end note
 
-note right of GuidedNotes
-Google Sheets only.
-Two supported template types.
-PDF, Word, and OCR are out of scope.
-end note
-
 note bottom of Activity
 Students cannot see other groups' answers
-until Ended. Teacher receives new
-submissions in real time.
+until Ended; teacher sees new submissions live.
 end note
 @enduml

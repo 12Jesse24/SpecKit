@@ -22,7 +22,7 @@ package "Local Node.js + Express + TypeScript Server" {
   component "Activity and Group Service" as ActivityService
   component "Question Lifecycle Service" as QuestionService
   component "Submission and Winner Service" as SubmissionService
-  component "Guided Notes Service\nImport / marker lookup / write-back" as GuidedNotesService
+  component "Guided Notes Service\nWorkbook scan / AnswerLocation / RAW write-back" as GuidedNotesService
   component "SQLite Repository" as Repository
 }
 
@@ -48,7 +48,7 @@ SocketGateway --> SubmissionService : answer request
 ActivityService --> Repository
 QuestionService --> Repository
 SubmissionService --> Repository
-GuidedNotesService --> Repository : questions / marker metadata
+GuidedNotesService --> Repository : questions / scanned answer locations
 GuidedNotesService --> SheetsAPI : read source / write winners
 GuidedNotesService ..> Env : loads credentials
 GitIgnore ..> Env : excludes from Git
@@ -66,10 +66,15 @@ duplicates are rejected.
 end note
 
 note bottom of GuidedNotesService
-Find {{ANSWER:Q<number>}} markers by
-searching the original Google Sheet.
-Do not use fixed cell addresses.
-Supports the two Guided Notes templates.
+Scan all worksheets for the 「題號」 / 「作答」 header.
+Numeric question starts and text rows determine locations.
+Never use fixed worksheet names or cell coordinates.
+Single-question template is supported; if a question-set
+layout is detected, return 「題組範本尚未支援」 and do not write.
+Merged answers use range top-left; write using RAW mode.
+The model retains multiple AnswerLocations per question,
+including subIndex and placeholderText. Future subquestion
+support preserves labels such as 「（1）」 and appends answers.
 end note
 
 note bottom of SocketGateway

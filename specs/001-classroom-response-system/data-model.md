@@ -7,7 +7,7 @@ implementation-specific class names.
 
 - **Fields**: `id`, display name
 - **Relationships**: Owns activities and controls their questions, results, and
-  Guided Notes export
+  Guided Notes write-back
 - **Authorization**: Teacher-only operations are restricted to the activity owner
 
 ## Student
@@ -51,43 +51,88 @@ implementation-specific class names.
 - **Fields**: `id`, activity, original Google spreadsheet identifier, template type,
   import status, created time
 - **Template types**: `SingleQuestion`; `QuestionSetAndSingleQuestion`
-- **Relationships**: Defines the activity's numbered questions and answer markers
-- **Import rules**: Question numbers are the required question identifiers. The
-  question count and number set must match the Guided Notes; reject missing,
-  duplicate, malformed, or unexpected numbering.
-- **Source rule**: Keep the original spreadsheet identifier so export updates the
-  same Google Sheet.
+- **Relationships**: Has numbered questions and their dynamically scanned answer
+  locations
+- **Workbook scan**: Search every worksheet for a row containing both 「題號」 and
+  「作答」. Record the worksheet name and derive the columns from the detected
+  header; worksheet names and cell coordinates are never fixed.
+- **Supported scope**: Single-question template is supported. A question-set
+  template is rejected with 「題組範本尚未支援」 before creating a writable
+  activity or performing any answer write. Model the template type and scan status
+  so the rejection is explicit and cannot fall through to write-back.
+- **Source rule**: Keep the original spreadsheet identifier so write-back updates
+  that same Google Sheet.
 - **Credentials**: Google API credentials are external configuration in `.env`, not
   model fields or database records.
 - **Out of scope**: PDF, Word, OCR, local document uploads, and document export.
 
 ## Question
 
-- **Fields**: `id`, activity, question number, prompt/reference if present, order,
-  state (`Closed` or `Open`), state update time
-- **Relationships**: Belongs to one activity; may have one answer marker and multiple
-  group submissions
+- **Fields**: `id`, activity, numeric question number, optional prompt/reference,
+  order, state (`Closed` or `Open`), state update time
+- **Relationships**: Belongs to one activity; has one or more `AnswerLocation`
+  records and multiple group submissions
+- **Question-number source**: Scan all worksheets for the `題號` column below the
+  detected table header. A numeric cell starts a question. That question extends
+  through the rows before the next numeric question number; rows with text in the
+  question-content area between `題號` and `作答` identify answer-bearing
+  question/subquestion rows. The scan determines question numbers and count. The
+  teacher may provide only question numbers to define/confirm activity questions;
+  prompt text is optional.
+- **Validation**: Missing headers, duplicate/non-consecutive question numbers, or
+  count mismatch with the Guided Notes reject import with explicit errors.
+- **Question-set handling**: Multiple answer-bearing rows for one question,
+  vertically merged question-number cells, or subquestion labels identify a
+  question-set layout. It is rejected with 「題組範本尚未支援」 in the current
+  release, but the model retains multiple answer locations per question.
 - **Initial state**: `Closed`
 - **Transitions**: Teacher manually changes `Closed ↔ Open`; no automatic timer
   transition is defined.
-- **Validation**: A submission is eligible only when the activity is `Running` and
+- **Eligibility**: A submission is accepted only when the activity is `Running` and
   the question is `Open`.
 
-## AnswerMarker
+## AnswerLocation
 
-- **Fields**: `id`, Guided Notes source, question number, marker key
-- **Marker format**: A named marker such as `{{ANSWER:Q12}}` in the source Sheet.
-- **Location rule**: Search the Sheet for the marker at import/export time. A
-  coordinate is never persisted as a mapping or used as the location source of truth.
-- **Validation**: Each marker must uniquely identify one question's answer cell.
-  Missing or ambiguous markers are reported; export must not guess a location.
+- **Fields**:
+  - `questionNumber`: numeric question number
+  - `subIndex`: optional subquestion index; empty for a single-question row
+  - `sheetName`: worksheet name discovered during the workbook scan
+  - `row`: dynamically scanned answer row
+  - `column`: dynamically scanned answer column
+  - `isMerged`: whether the answer cell belongs to a merged range
+  - `placeholderText`: existing answer-cell label, such as 「（1）」; empty when
+    the answer cell is blank
+- **Cardinality**: A question has one `AnswerLocation` in the supported
+  single-question template. The model permits multiple locations for a question-set
+  question so each subquestion can retain its own `subIndex` and answer location.
+- **Header discovery**: Search every worksheet for a row containing both 「題號」
+  and 「作答」. Derive worksheet, question-number column, and answer column from
+  scanned values. Do not rely on fixed sheet names or coordinates.
+- **Question/row discovery**: A numeric `題號` cell starts a question. Until the
+  next numeric question number, each row with text in the question-content cells
+  between the discovered `題號` and `作答` columns identifies a question/subquestion
+  answer location in the `作答` column.
+- **Index convention**: `row` and `column` use one-based sheet indexes. They are
+  results of the current scan, not fixed mappings.
+- **Merged-cell rule**: If the answer cell is in a merged range, resolve `row` and
+  `column` to that range's top-left cell and set `isMerged = true`.
+- **Refresh rule**: Rescan every worksheet when writing answers so `sheetName`, row,
+  and column reflect the current layout.
+- **Placeholder behavior**: The supported single-question template has blank answer
+  cells and requires no placeholder. For a retained subquestion location, derive
+  `subIndex` from the label (for example, `1` from 「（1）」), preserve the exact
+  label in `placeholderText`, and append the answer after it (for example,
+  「（1）CPU」) when question-set support is implemented. Until then, question-set
+  import is rejected and no answer is written.
+- **Write mode**: Use Google Sheets `RAW` input mode so formula-like text is stored
+  as a literal answer.
 
 ## Submission
 
 - **Fields**: `id`, activity, question, group, submitting participant, answer
   content, server accepted time/sequence, winner flag
-- **Relationships**: At most one accepted answer per group/question; different groups
-  may each have one accepted answer for the same question.
+- **Relationships**: At most one accepted answer per group/question; different
+  groups may each have one accepted answer for the same question.
 - **Database invariants**:
   - Unique `(group_id, question_id)` for accepted submissions; a later submission by
     the same group is rejected and does not replace the first answer.
@@ -105,7 +150,7 @@ implementation-specific class names.
 ## Persistence Boundary
 
 SQLite stores only the data needed for the active feature: activities, participants,
-groups, questions, Guided Notes metadata/markers, and accepted submissions. The
+groups, questions, Guided Notes metadata/locations, and accepted submissions. The
 design does not retain audit events, activity snapshots, or semester-retention
 metadata.
 

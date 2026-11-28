@@ -33,9 +33,12 @@
 
 ## Notes
 
-- Current scope: Google Sheets Guided Notes templates, invite-code join with
-  student-selected groups, teacher-controlled question state, first-accepted-group
-  winner, and marker-based write-back to the original Sheet.
+- Current scope: scan all worksheets for 「題號」 / 「作答」 tables; support the
+  single-question format and explicitly reject question-set imports as
+  「題組範本尚未支援」 until that feature is supported.
+- Keep multiple `AnswerLocation` records per question in the model for future
+  subquestion support. Single-question write-back resolves merged cells to
+  top-left and uses RAW input mode.
 - PDF/Word, OCR, roster matching, teacher correctness review, semester retention,
   audit events, and persisted activity snapshots have been removed from scope.
 - This checklist covers requirements quality only; implementation completion is

@@ -4,32 +4,79 @@ This contract defines planned HTTP and Socket.IO boundaries for the local
 Express/Socket.IO application. Exact payload schemas and validation errors are
 finalized during implementation; behavior here follows [spec.md](../spec.md).
 
+## Guided Notes Location Contract
+
+The spreadsheet is scanned across all worksheets. Worksheet names, header rows,
+and column coordinates are discovered from the current Sheet contents and are never
+hard-coded.
+
+```text
+AnswerLocation {
+  questionNumber: number
+  subIndex: number | null
+  sheetName: string
+  row: number
+  column: number
+  isMerged: boolean
+  placeholderText: string | null
+}
+```
+
+- A header row contains both 「題號」 and 「作答」; their positions identify the
+  question-number and answer columns.
+- In the observed example those headers are at B4 and G4. This is descriptive only;
+  the import and write-back paths MUST discover current positions by scanning.
+- A numeric value in the question-number column starts a question. The question
+  includes following rows up to (but not including) the next numeric question number.
+- Each row in that range with text in the question-content cells between the
+  discovered question-number and answer columns creates an `AnswerLocation` for its
+  「作答」 cell.
+- If an answer cell is merged, its `row` and `column` resolve to the merged range's
+  top-left cell and `isMerged` is true.
+- In the single-question template, `subIndex` and `placeholderText` are null.
+- A question-set location retains its subquestion index and placeholder text such
+  as 「（1）」. When question-set support exists, write-back preserves that text and
+  appends the answer (for example, 「（1）CPU」).
+
 ## HTTP Operations
 
 ### Import Guided Notes
 
 - `POST /api/guided-notes/import`
-- **Input**: Google spreadsheet identifier and the supported template selection or
-  auto-detection request. Google API credentials are loaded from `.env`, never from
-  the request body.
-- **Supported templates**: Single-question; question-set-plus-single-question.
+- **Input**: Google spreadsheet identifier, optional template selection, activity
+  question numbers, and optional prompt text. Google API credentials are loaded from
+  `.env`, never from the request body.
+- **Supported in this release**: Single-question template.
 - **Server behavior**:
-  1. Read the original Google Sheet.
-  2. Identify numbered question entries and markers such as `{{ANSWER:Q12}}`.
-  3. Validate that question numbers are unique, complete, and match the Guided Notes
-     question count.
-  4. Return the detected question list and marker-to-question mapping.
-- **Success**: Imported Guided Notes metadata and numbered questions.
-- **Errors**: Access denied, unsupported template, invalid/missing/duplicate
-  question numbers, count mismatch, missing/ambiguous answer marker, or Sheets API
-  failure. Import errors MUST be explicit.
-- Cell coordinates MUST NOT be a fixed template mapping or be used in place of
-  marker discovery.
+  1. Read all worksheets and merged-range metadata from the original spreadsheet.
+  2. Scan all worksheets for header rows containing both 「題號」 and 「作答」.
+  3. If no header is found, fail with a specific missing-header error.
+  4. Derive worksheet name and question/answer columns from the matching header;
+     do not use fixed sheet names or coordinates.
+  5. Treat numeric question-number cells as question starts. Within each question's
+     rows, use text-bearing question-content rows to discover answer locations.
+  6. Derive question numbers and count from the scan. Validate they are unique and
+     continuous and match the supplied activity question numbers/count. Prompt text
+     is optional.
+  7. Resolve answer-cell merges to their top-left row/column.
+  8. Detect a question-set layout when a question number spans multiple subquestion
+     rows, the question-number cell is vertically merged, or answer cells contain
+     subquestion labels such as 「（1）」.
+- **Question-set handling**: If a question-set template is detected before it is
+  supported, reject import with the explicit message 「題組範本尚未支援」. Do not
+  create a writable activity and do not write answers.
+- **Success**: Imported single-question Guided Notes, scanned question list, and
+  dynamically discovered `AnswerLocation` records.
+- **Errors**: Access denied, unsupported template, missing/ambiguous header,
+  duplicate/non-consecutive question numbers, question number/count mismatch,
+  question-set-not-supported, or Sheets API failure. Import errors MUST identify
+  the reason, and question-set rejection MUST use the explicit message above.
+- No placeholder is required for import or location discovery.
 
 ### Create and Manage an Activity
 
-- `POST /api/activities`: create a Preparing activity from imported Guided Notes,
-  assign an invite code, and define the available group choices.
+- `POST /api/activities`: create a Preparing activity from imported single-question
+  Guided Notes, assign an invite code, and define the available group choices.
 - `GET /api/activities/:activityId`: return teacher-authorized activity state,
   question states, group choices, and submission/results data appropriate to the
   activity stage.
@@ -104,17 +151,24 @@ finalized during implementation; behavior here follows [spec.md](../spec.md).
 ### Write Winning Answers to the Original Sheet
 
 - `POST /api/activities/:activityId/guided-notes/write-back`
-- **Input**: No caller-supplied cell addresses. The server uses the source Sheet
-  identifier and question-numbered markers captured during import.
+- **Input**: No caller-supplied sheet name or row/column coordinates.
 - **Server behavior**:
-  1. Resolve each answer marker in the original Google Sheet by its marker text.
-  2. Select the winning group's accepted answer for each question.
-  3. Replace each uniquely matched winner marker with its answer.
-  4. Leave unanswered and non-winning question markers unchanged.
+  1. Confirm this activity was imported from the supported single-question template.
+     If a question-set template is detected, return 「題組範本尚未支援」 and make
+     no writes.
+  2. Rescan every worksheet for the 「題號」 / 「作答」 header, derive current
+     columns, and match numeric question rows to their winners.
+  3. Resolve merged answer cells to their current merged range's top-left cell.
+  4. Write the winning answer directly into the blank answer cell. For any future
+     supported subquestion location with non-empty `placeholderText`, preserve the
+     placeholder and append the answer.
+  5. Send writes using Google Sheets `RAW` input mode so formula-like answer text is
+     treated as literal data.
 - **Success**: Write-back summary listing updated question numbers.
-- **Errors**: Activity has not ended, missing or ambiguous marker, permission
-  failure, or Sheets API write error. Unanswered questions are skipped and left
-  unchanged. Do not write to a guessed or hard-coded cell.
+- **Errors**: Activity has not ended, unsupported question-set template, missing or
+  ambiguous header/question location, permission failure, or Sheets API write error.
+  Unanswered questions are skipped and left unchanged. Never write to a guessed or
+  hard-coded coordinate.
 
 ## Socket.IO Events
 
@@ -138,10 +192,18 @@ or winner identity until the activity ends.
 
 ## Google Sheets Boundaries
 
-- Import and write-back use the original Google spreadsheet identifier.
-- Find answer cells using question-numbered marker text such as
-  `{{ANSWER:Q12}}`; do not store a fixed coordinate mapping as the location rule.
-- The single-question and question-set-plus-single-question templates are supported.
+- Import and write-back use the original spreadsheet identifier and scan every
+  worksheet; worksheet names are not fixed.
+- Discover the question/answer columns from the 「題號」 / 「作答」 header and rows
+  from numeric question starts and text-bearing question-content rows.
+- Single-question template is supported. A question-set template MUST fail with
+  「題組範本尚未支援」 and MUST NOT be written.
+- The `AnswerLocation` model supports multiple locations per question and records
+  question number, subIndex, sheetName, row, column, merged status, and placeholder
+  text for future question-set support.
+- For a future supported subquestion, preserve its label such as 「（1）」 and append
+  the answer after it. In this release, no question-set answer is written.
+- Use `RAW` input mode for writes.
 - Google API credentials are read from `.env`, which must be excluded by
   `.gitignore`.
 - PDF/Word processing, OCR, local file uploads, and document export are not

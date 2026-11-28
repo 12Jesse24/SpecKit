@@ -20,23 +20,36 @@ participant "Socket.IO Gateway" as SocketIO
 database "SQLite" as DB
 participant "Google Sheets API" as SheetsAPI
 
-== Import Guided Notes from Google Sheets ==
-Teacher -> TeacherUI: Import Guided Notes\n(single-question or set + single template)
-TeacherUI -> API: POST /api/guided-notes/import\nspreadsheet identifier + template
+== Scan Guided Notes workbook ==
+Teacher -> TeacherUI: Import Guided Notes
+TeacherUI -> API: POST /api/guided-notes/import\nspreadsheet identifier + question numbers
 API -> NotesService: importGuidedNotes(...)
-NotesService -> SheetsAPI: Read original Google Sheet
-SheetsAPI --> NotesService: Sheet values and metadata
-NotesService -> NotesService: Identify numbered questions and\nsearch for {{ANSWER:Q<number>}} markers
-alt Supported template; unique markers; question count matches
-  NotesService --> API: Imported questions and marker keys
-  API --> TeacherUI: Import successful
-else Unsupported template, numbering, or marker
-  NotesService --> API: Explicit validation error
+NotesService -> SheetsAPI: Read every worksheet and merged ranges
+SheetsAPI --> NotesService: Sheet names, values, merge metadata
+NotesService -> NotesService: Scan all worksheets for row containing\n「題號」 and 「作答」
+alt Header found
+  NotesService -> NotesService: Derive question and answer columns\nfrom the header cells
+  NotesService -> NotesService: Scan numeric question starts;\ncollect text-bearing rows until next number
+  NotesService -> NotesService: Build candidate AnswerLocations\n(sheet, row, answer column, merge, label)
+  alt Single-question layout; valid continuous question numbers and matching count
+    NotesService --> API: Questions + locations\n(subIndex and placeholderText empty)
+    API --> TeacherUI: Import successful
+  else Question-set / multiple-subquestion layout detected
+    NotesService --> API: 「題組範本尚未支援」
+    API --> TeacherUI: Reject import; create no writable activity
+  else Duplicate/gapped question numbers or count mismatch
+    NotesService --> API: Explicit question-number/count error
+    API --> TeacherUI: Import rejected with reason
+  end
+else No matching header on any worksheet
+  NotesService --> API: Explicit missing-header error
   API --> TeacherUI: Import rejected with reason
 end
 note right of NotesService
-Marker search is dynamic. No answer cell
-is selected by a fixed row or column.
+No fixed worksheet name, header row, or cell coordinate.
+A single question has one answer location. The data model
+retains multiple locations per question for future question-set
+support; current question-set imports are rejected without writes.
 end note
 
 == Create activity, start, and open a question ==
@@ -166,19 +179,26 @@ API --> TeacherUI: Teacher results and all submissions
 Teacher -> TeacherUI: Write winners to Guided Notes
 TeacherUI -> API: POST /api/activities/{id}/guided-notes/write-back
 API -> NotesService: writeWinningAnswers(...)
-NotesService -> DB: Read source Sheet ID, marker keys,\nand winning submissions
+NotesService -> DB: Read source spreadsheet and winning submissions
 DB --> NotesService: Source reference and winners
-NotesService -> SheetsAPI: Read original Sheet and find each marker
-SheetsAPI --> NotesService: Current cells containing markers
-NotesService -> NotesService: Match each winner by question-number marker
-NotesService -> SheetsAPI: Replace matched markers with winning answers
-SheetsAPI --> NotesService: Write confirmation
-NotesService --> API: Updated question numbers
-API --> TeacherUI: Write-back summary
+NotesService -> SheetsAPI: Read every worksheet, headers,\nnumeric rows, and merged ranges
+SheetsAPI --> NotesService: Current workbook and merge metadata
+NotesService -> NotesService: Rescan headers and question rows;\nresolve current AnswerLocations
+alt Single-question layout still supported
+  NotesService -> NotesService: Resolve answer cell;\nmerged range writes to top-left
+  NotesService -> SheetsAPI: Write winning answers with valueInputOption = RAW
+  SheetsAPI --> NotesService: Write confirmation
+  NotesService --> API: Updated question numbers
+  API --> TeacherUI: Write-back summary
+else Question-set layout detected
+  NotesService --> API: 「題組範本尚未支援」
+  API --> TeacherUI: Abort; do not write any answers
+end
 
 note over NotesService, SheetsAPI
-Missing or ambiguous markers are reported. The export never
-falls back to a hard-coded cell address. Unanswered questions
-remain unchanged in the original Guided Notes.
+AnswerLocation fields: questionNumber, subIndex, sheetName,
+row, column, isMerged, placeholderText. A future supported
+subquestion write preserves its label such as 「（1）」 and
+appends the answer. Current group imports never reach write-back.
 end note
 @enduml
