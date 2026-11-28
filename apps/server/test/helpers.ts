@@ -1,7 +1,11 @@
 import { createServer } from "../src/server.js";
 import type { WorkbookReader } from "../src/guided-notes/import-routes.js";
+import type { ServerOptions } from "../src/server.js";
 
-export function createTestServer(readWorkbook?: WorkbookReader) {
+export function createTestServer(
+  readWorkbook?: WorkbookReader,
+  options: Omit<ServerOptions, "readWorkbook"> = {},
+) {
   return createServer({
     environment: "test",
     databasePath: ":memory:",
@@ -11,7 +15,10 @@ export function createTestServer(readWorkbook?: WorkbookReader) {
     teacherUsername: "teacher-test",
     teacherPassword: "password-test",
     googleServiceAccountKeyFile: "secrets/unused-test-key.json",
-  }, readWorkbook ? { readWorkbook } : {});
+  }, {
+    ...options,
+    ...(readWorkbook ? { readWorkbook } : {}),
+  });
 }
 
 export function seedActivity(

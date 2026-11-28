@@ -21,6 +21,8 @@ import type { SubmissionReceiveService } from "./submissions/receive-service.js"
 import type { SubmissionQueue } from "./submissions/submission-queue.js";
 import type { RankingService } from "./submissions/ranking-service.js";
 import type { SettlementService } from "./activity/settlement-service.js";
+import { registerWriteBackRoutes } from "./guided-notes/write-back-routes.js";
+import type { WriteBackService } from "./guided-notes/write-back-service.js";
 
 export interface AppDependencies {
   config: AppConfig;
@@ -33,6 +35,7 @@ export interface AppDependencies {
   submissionQueue: SubmissionQueue;
   submissionRanking: RankingService;
   settlement: SettlementService;
+  writeBack: WriteBackService;
 }
 
 export function createApp(dependencies: AppDependencies): Express {
@@ -70,6 +73,11 @@ export function createApp(dependencies: AppDependencies): Express {
     app,
     dependencies.teacherAuth,
     dependencies.settlement,
+  );
+  registerWriteBackRoutes(
+    app,
+    dependencies.teacherAuth,
+    dependencies.writeBack,
   );
   registerQuestionRoutes(app, dependencies.teacherAuth, questions, {
     receive: dependencies.submissionReceive,

@@ -5,8 +5,9 @@ import type {
   SettlementAvailable,
   SettlementSnapshot,
   TeacherRankingRow,
+  WriteBackJob,
 } from "@classroom/shared";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, requestJson } from "../shared/api.js";
 import { createSocket } from "../shared/socket.js";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../shared/status-labels.js";
 import { LiveRanking } from "./LiveRanking.js";
 import { Settlement } from "./Settlement.js";
+import { WriteBack } from "./WriteBack.js";
 
 interface ActivityView {
   activity: Activity;
@@ -101,11 +103,17 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
   const [rankingRows, setRankingRows] = useState<TeacherRankingRow[]>([]);
   const [settlementResult, setSettlementResult] =
     useState<SettlementAvailable | null>(null);
+  const [writeBackJob, setWriteBackJob] = useState<WriteBackJob | null>(null);
   const [spreadsheetId, setSpreadsheetId] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const authHeaders = { Authorization: `Bearer ${token}` };
+  const currentActivityId = useRef<string | null>(null);
+
+  useEffect(() => {
+    currentActivityId.current = current?.activity.id ?? null;
+  }, [current]);
 
   useEffect(() => {
     let active = true;
@@ -161,10 +169,18 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
         );
       }
     };
+    const updateWriteBack = (job: WriteBackJob) => {
+      if (active && job.activityId === currentActivityId.current) {
+        setWriteBackJob((existing) =>
+          existing?.id === job.id || existing === null ? job : existing,
+        );
+      }
+    };
     socket.on("activity:stage-changed", updateStage);
     socket.on("question:state-changed", updateQuestion);
     socket.on("teacher:ranking", updateRanking);
     socket.on("settlement:available", updateSettlement);
+    socket.on("write-back:status", updateWriteBack);
     socket.connect();
 
     void requestJson<ActivityView | null>("/api/activities/current", {
@@ -200,6 +216,7 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
       setCurrent(result);
       setRankingRows([]);
       setSettlementResult(null);
+      setWriteBackJob(null);
       setNotice("Guided Notes 匯入完成。");
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 409 && !confirmReset) {
@@ -293,6 +310,25 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
     }
   }
 
+  async function startWriteBack() {
+    setBusy(true);
+    setError(null);
+    try {
+      const job = await requestJson<WriteBackJob>(
+        "/api/activities/write-back",
+        { method: "POST", headers: authHeaders },
+      );
+      setWriteBackJob((existing) =>
+        existing?.id === job.id ? existing : job,
+      );
+      setNotice("Guided Notes 寫回工作已排入佇列。");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Guided Notes 寫回失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main>
       <button className="back-button" onClick={onBack}>
@@ -347,6 +383,12 @@ function TeacherWorkspace({ token, onBack }: TeacherWorkspaceProps) {
             busy={busy}
             result={settlementResult}
             onSettle={() => void settleActivity()}
+          />
+          <WriteBack
+            stage={current.activity.stage}
+            job={writeBackJob}
+            busy={busy}
+            onStart={() => void startWriteBack()}
           />
         </section>
       )}
