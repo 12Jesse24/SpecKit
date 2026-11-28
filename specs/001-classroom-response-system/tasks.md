@@ -10,22 +10,22 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 ## Phase 1: Setup
 
-- [ ] T001 Create the npm workspace and TypeScript projects for `apps/web`, `apps/server`, and `packages/shared` in `package.json` and per-project `tsconfig.json` files.
-- [ ] T002 Add React/Vite dependencies in `apps/web/package.json`, Express/Socket.IO/SQLite dependencies in `apps/server/package.json`, and Vitest/Supertest dependencies in root or server test configuration.
-- [ ] T003 Review all six diagram artifacts against F-01–F-19 and verify `diagrams/class.puml`, `diagrams/component.puml`, `diagrams/sequence.puml` have matching current PNG files before implementation starts.
-- [ ] T004 [P] Add `.env.example` teacher, Google credential and test database placeholders in `.env.example`; no real credentials or test secrets.
-- [ ] T005 [P] Verify `.gitignore` excludes `.env`, `.env.*`, `secrets/`, `credentials.json`, and test database artifacts in `.gitignore`.
+- [X] T001 Create the npm workspace and TypeScript projects for `apps/web`, `apps/server`, and `packages/shared` in `package.json` and per-project `tsconfig.json` files.
+- [X] T002 Add React/Vite dependencies in `apps/web/package.json`, Express/Socket.IO/SQLite dependencies in `apps/server/package.json`, and Vitest/Supertest dependencies in root or server test configuration.
+- [X] T003 Review all six diagram artifacts against F-01–F-19 and verify `diagrams/class.puml`, `diagrams/component.puml`, `diagrams/sequence.puml` have matching current PNG files before implementation starts.
+- [X] T004 [P] Add `.env.example` teacher, Google credential and test database placeholders in `.env.example`; no real credentials or test secrets.
+- [X] T005 [P] Verify `.gitignore` excludes `.env`, `.env.*`, `secrets/`, `credentials.json`, and test database artifacts in `.gitignore`.
 
 ## Phase 2: Foundational
 
-- [ ] T006 [P] Add shared domain types in `packages/shared/src/domain.ts`, referencing `data-model.md` `Activity.stage`, `Question.state`, submission accepted/winner fields and queue/write-back statuses.
-- [ ] T007 Create `apps/server/src/persistence/migrations/001_initial.sql` with entities and exact fields referenced from `data-model.md`: `Activity.stage`, `Question.state`, `Student.studentId`, `Student.groupName`, `Submission.studentId`, `Submission.groupName`, `Submission.questionNumber`, `Submission.receivedAtNs`, `Submission.sequence`, `Submission.judgedAtNs`, `Submission.acceptedState`, `Submission.confirmedWinner`, `ReconnectState.activityStage`, `ReconnectState.questionStates`, `ReconnectState.ownSubmissions`, `WriteBackJob.status`, and `WriteBackJob.attemptCount`.
-- [ ] T008 Implement SQLite connection/migration setup and temporary test database support in `apps/server/src/persistence/database.ts` (F-18).
-- [ ] T009 [P] Implement typed repositories for activity, question, student, submission, queue, settlement and write-back in `apps/server/src/persistence/repositories/`.
-- [ ] T010 Implement Express, Socket.IO, structured error middleware and test server startup in `apps/server/src/app.ts`, `apps/server/src/server.ts`, and `apps/server/src/middleware/`.
-- [ ] T011 Implement environment loading and validation for `TEACHER_USERNAME`, `TEACHER_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_KEY_FILE`, `STRESS_TEST_PORT=3101`, and `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite` in `apps/server/src/config.ts`; reject formal/development database paths for stress tests (F-01, F-18, F-19).
-- [ ] T012 [P] Create React HTTP and Socket.IO helpers with reconnect hooks for `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, and `ReconnectState.ownSubmissions` in `apps/web/src/shared/api.ts` and `apps/web/src/shared/socket.ts` (F-16).
-- [ ] T013 Add Google service-account client and credential loader in `apps/server/src/guided-notes/google-sheets-client.ts` (F-17, F-19).
+- [X] T006 [P] Add shared domain types in `packages/shared/src/domain.ts`, referencing `data-model.md` `Activity.stage`, `Question.state`, submission accepted/winner fields and queue/write-back statuses.
+- [X] T007 Create `apps/server/src/persistence/migrations/001_initial.sql` with entities and exact fields referenced from `data-model.md`: `Activity.stage`, `Question.state`, `Student.studentId`, `Student.groupName`, `Submission.studentId`, `Submission.groupName`, `Submission.questionNumber`, `Submission.receivedAtNs`, `Submission.sequence`, `Submission.judgedAtNs`, `Submission.acceptedState`, `Submission.confirmedWinner`, `ReconnectState.activityStage`, `ReconnectState.questionStates`, `ReconnectState.ownSubmissions`, `WriteBackJob.status`, and `WriteBackJob.attemptCount`.
+- [X] T008 Implement SQLite connection/migration setup and temporary test database support in `apps/server/src/persistence/database.ts` (F-18).
+- [X] T009 [P] Implement typed repositories for activity, question, student, submission, queue, settlement and write-back in `apps/server/src/persistence/repositories/`.
+- [X] T010 Implement Express, Socket.IO, structured error middleware and test server startup in `apps/server/src/app.ts`, `apps/server/src/server.ts`, and `apps/server/src/middleware/`.
+- [X] T011 Implement environment loading and validation for `TEACHER_USERNAME`, `TEACHER_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_KEY_FILE`, `STRESS_TEST_PORT=3101`, and `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite` in `apps/server/src/config.ts`; reject formal/development database paths for stress tests (F-01, F-18, F-19).
+- [X] T012 [P] Create React HTTP and Socket.IO helpers with reconnect hooks for `data-model.md` `ReconnectState.activityStage`, `ReconnectState.questionStates`, and `ReconnectState.ownSubmissions` in `apps/web/src/shared/api.ts` and `apps/web/src/shared/socket.ts` (F-16).
+- [X] T013 Add Google service-account client and credential loader in `apps/server/src/guided-notes/google-sheets-client.ts` (F-17, F-19).
 
 ## Phase 3: US1 — Teacher Login, Guided Notes Import, and Question Control
 
