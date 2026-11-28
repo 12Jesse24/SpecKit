@@ -11,6 +11,7 @@
     "dev:web": "npm run dev --workspace @classroom/web",
     "build": "npm run build --workspace @classroom/shared && npm run build --workspace @classroom/server && npm run build --workspace @classroom/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:stress": "node scripts/stress-test/run.js"
   }
 }

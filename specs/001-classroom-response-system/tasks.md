@@ -133,18 +133,18 @@ description: "Implementation tasks for Classroom Guided Notes Quick Response"
 
 **Independent Test**: Run `npm run test:stress` and verify 100 generated students, 3-second long-answer burst, continuous unique sequence and correct rank.
 
-- [ ] T060 [P] [US7] Add generated virtual `data-model.md` `Student.studentId` and `Student.groupName` identities using no external data in `scripts/stress-test/generate-load.js` (F-18).
-- [ ] T061 [US7] Implement approximately 2000-character same-question submission burst, using `STRESS_TEST_PORT=3101` and `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite`, with a guard rejecting formal/development database targets in `scripts/stress-test/run.js` (F-18).
-- [ ] T062 [US7] Add assertions for `data-model.md` `Submission.sequence`, `Submission.receivedAtNs`, `Submission.judgedAtNs`, no missing records, and rank tie-break in `scripts/stress-test/verify.js` (F-18).
-- [ ] T063 [US7] Add `test:stress` npm script and test environment safeguards for `STRESS_TEST_PORT=3101` and `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite` in `package.json`, `.env.example`, and `scripts/stress-test/config.js` (F-18).
+- [X] T060 [P] [US7] Add generated virtual `data-model.md` `Student.studentId` and `Student.groupName` identities using no external data in `scripts/stress-test/generate-load.js` (F-18).
+- [X] T061 [US7] Implement approximately 2000-character same-question submission burst, using `STRESS_TEST_PORT=3101` and `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite`, with a guard rejecting formal/development database targets in `scripts/stress-test/run.js` (F-18).
+- [X] T062 [US7] Add assertions for `data-model.md` `Submission.sequence`, `Submission.receivedAtNs`, `Submission.judgedAtNs`, no missing records, and rank tie-break in `scripts/stress-test/verify.js` (F-18).
+- [X] T063 [US7] Add `test:stress` npm script and test environment safeguards for `STRESS_TEST_PORT=3101` and `STRESS_TEST_DB_PATH=./test-data/stress-test.sqlite` in `package.json`, `.env.example`, and `scripts/stress-test/config.js` (F-18).
 
 **Checkpoint**: `npm run test:stress` is repeatable and touches no formal server/database data.
 
 ## Phase 10: Polish
 
-- [ ] T064 Write `README.md` with prerequisites, `.env` setup for `TEACHER_USERNAME`, `TEACHER_PASSWORD`, Google service-account key path, test server/database setup, startup commands and credential exclusion warnings (F-01, F-19).
-- [ ] T065 Add manual demo/test recording in `docs/manual-test-record.md`, covering F-01/F-04/F-05 import and login, F-02/F-03/F-16 reconnect, F-13/F-14 live rank, F-15 settlement and F-17 write-back.
-- [ ] T066 Run quickstart scenarios and document pass/fail evidence for F-01–F-19 in `specs/001-classroom-response-system/quickstart.md` and `docs/manual-test-record.md`.
+- [X] T064 Write `README.md` with prerequisites, `.env` setup for `TEACHER_USERNAME`, `TEACHER_PASSWORD`, Google service-account key path, test server/database setup, startup commands and credential exclusion warnings (F-01, F-19).
+- [X] T065 Add manual demo/test recording in `docs/manual-test-record.md`, covering F-01/F-04/F-05 import and login, F-02/F-03/F-16 reconnect, F-13/F-14 live rank, F-15 settlement and F-17 write-back.
+- [X] T066 Run quickstart scenarios and document pass/fail evidence for F-01–F-19 in `specs/001-classroom-response-system/quickstart.md` and `docs/manual-test-record.md`.
 
 ## Phase 11: Optional — Do Not Implement Without Approval
 

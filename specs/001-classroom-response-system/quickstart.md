@@ -1,6 +1,8 @@
 # Quickstart Validation
 
-This guide defines planned local validation only; it does not execute implementation tasks.
+This guide covers local validation. The verification record is maintained in
+`docs/manual-test-record.md`; the stress scenario uses a dedicated test server/database and
+does not call Google Sheets.
 
 ## Prerequisites
 
@@ -100,7 +102,7 @@ This guide defines planned local validation only; it does not execute implementa
 ## Repeatable Pressure Test
 
 Run `npm run test:stress`, which executes `scripts/stress-test`.
-The script generates 100 virtual student IDs and groups in code, sends approximately
+The script generates 100 個虛擬學生 and their groups in code, sends approximately
 2000-character answers to the same question within 3 seconds, and uses only the test server
 at `STRESS_TEST_PORT` and the test database at `STRESS_TEST_DB_PATH`. Verify:
 
@@ -109,3 +111,18 @@ at `STRESS_TEST_PORT` and the test database at `STRESS_TEST_DB_PATH`. Verify:
 - duplicate student/question keys retain the first record,
 - ranking matches judgment time first and sequence tie-break second,
 - no formal environment data or formal database records are touched.
+
+## Recorded Verification
+
+Run date: 2026-11-29.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Workspace tests | PASS | `npm test` |
+| TypeScript validation | PASS | `npm run typecheck` |
+| F-18 isolated pressure test | PASS | 100 個虛擬學生, 100 completed submissions, all request bodies dispatched within 3 seconds, continuous sequences and provisional winner verified |
+| Secret exclusions | PASS | `.env`, `credentials.json`, and the stress-test database are ignored; `.env.example` remains trackable |
+| Live Google Sheets write | NOT RUN | Write-back contract/security tests use a mock client to avoid modifying an external workbook |
+
+Per-requirement test evidence and the manual-demo limitation are listed in
+`docs/manual-test-record.md`.

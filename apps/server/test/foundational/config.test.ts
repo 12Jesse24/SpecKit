@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
+import { resolveStressTestConfig } from "../../../../scripts/stress-test/config.js";
 
 const baseEnvironment = {
   TEACHER_USERNAME: "teacher",
@@ -42,5 +43,26 @@ describe("environment-specific database configuration", () => {
 
     expect(config.port).toBe(3101);
     expect(config.databasePath).toBe("./test-data/stress-test.sqlite");
+  });
+
+  it("refuses stress runner settings that target development data", () => {
+    expect(() =>
+      resolveStressTestConfig(
+        {
+          APP_ENV: "stress-test",
+          DATABASE_PATH: "./data/development.sqlite",
+        },
+        "C:\\classroom",
+      ),
+    ).toThrow(/refuses to use a development or formal DATABASE_PATH/);
+    expect(() =>
+      resolveStressTestConfig(
+        {
+          APP_ENV: "stress-test",
+          STRESS_TEST_DB_PATH: "./data/development.sqlite",
+        },
+        "C:\\classroom",
+      ),
+    ).toThrow(/refuses any STRESS_TEST_DB_PATH/);
   });
 });
